@@ -21,7 +21,7 @@ from datetime import datetime, timezone
 
 log = logging.getLogger("repellano.overrides")
 
-REGISTER_VERSION = "1.3 (30 Oct 2026)"
+REGISTER_VERSION = "1.6 (12 Nov 2026)"
 SAFE, CONDITIONAL, LOCKED = "SAFE", "CONDITIONAL", "LOCKED"
 MIN_REASON_CHARS = 15
 GMD_IDS = {int(x) for x in os.getenv("GMD_IDS", "").replace(" ", "").split(",") if x.lstrip("-").isdigit()}
@@ -92,10 +92,6 @@ REGISTER: list[Rule] = [
          "Allow a larger starting balance than 50% of lifetime profit shares.",
          "RNL's exposure is capped and recorded; the FSSO minimum balance still applies.",
          "50% ceiling, gifted loan, RNL bears trading losses", second_approval=True, needs_expiry=True),
-    Rule("sequence_skip", "Skip or unlock FSSO1 or FSSO2 early", "user", CONDITIONAL,
-         "Let a member past the FSSO1 to FSSO2 gate.",
-         "A starting balance funded by RNL must be named, because no gifted loan exists yet; lifetime win counters are not edited; the skipped FSSO is recorded as waived.",
-         "FSSO gating, starter loan, capital ceiling", second_approval=True),
     Rule("fsso1_funding_timeout", "FSSO1 one-hour funding rule", "user", CONDITIONAL,
          "Waive the restriction for good reason (glitch, network downtime or another reasonable explanation from the customer).",
          "The 6-month restriction is lifted and the $10 deposit is not forfeited; the $10 loan is recorded as repaid or waived so RNL's records balance; the member is notified and may start again immediately.",
@@ -103,7 +99,11 @@ REGISTER: list[Rule] = [
     Rule("remittance_timeout", "One-hour profit-share remittance rule", "user", CONDITIONAL,
          "Waive the lifetime ban for a late remittance for good reason (glitch, network downtime or another reasonable explanation).",
          "The ban is held; the member gets one more hour to pay the outstanding amount, failing which the ban becomes permanent; the waiver and both approvals are recorded; the member is notified.",
-         "Profit-share remittance, bans, member's line (CEO then ED)", second_approval=True, line_override=True),
+         "Profit-share remittance, bans, member's line (CEO, then ED, then GMD)", second_approval=True, line_override=True),
+    Rule("age_requirement_intensive_medicare", "Age requirement for Intensive Medicare FSSOs (FSSO11 to FSSO14)", "user", CONDITIONAL,
+         "Waive the FSSO's higher age limit for good reason. The member applies and states the reason; the line CEO gives first approval, the line ED gives second approval and the GMD gives final approval.",
+         "The waiver is recorded with both approvals, the member is notified, and only that FSSO's age limit is relaxed. The general minimum age of 20 stays locked.",
+         "Age limits, member's line (CEO, then ED, then GMD), proof documents", second_approval=True, line_override=True),
     Rule("deposit_early_refund", "Refund the $10 deposit early", "user", CONDITIONAL,
          "Ask the escrow provider to release a deposit early.",
          "Only through the escrow provider, never by RNL; not available while a $10 trading fund is outstanding.",
@@ -125,8 +125,14 @@ REGISTER: list[Rule] = [
          "Suspend or reinstate an ED or CEO.",
          "Status changes; reporting lines stay unless a swap is made.", "Leadership structure"),
     # ---------------- locked ----------------
-    Rule("min_age", "Minimum age of 20", "user", LOCKED,
-         "Cannot be waived.", "Legal protection for members and RNL.", "Admission"),
+    Rule("fsso1_fsso2_for_all", "Every member starts with FSSO1 and then FSSO2", "user", LOCKED,
+         "Nobody skips FSSO1 or FSSO2, and both are taken one after the other.",
+         "FSSO1 and FSSO2 build the loan/gift and the capacity needed for every later FSSO.", "FSSO gating, starter loan, capital rules"),
+    Rule("min_age", "General minimum age of 20", "user", LOCKED,
+         "Cannot be waived. (Only the higher age limits of FSSO11 to FSSO14 can be waived, see above.)", "Legal protection for members and RNL: a minor cannot make this contract.", "Admission"),
+    Rule("fsso_launch_confirmation", "Confirmation when launching an FSSO", "system", LOCKED,
+         "Cannot be skipped. A member must confirm that the loan/gift is Repellano's money and that losses are Repellano's.",
+         "Part of the zero-risk promise and of RNL's protection; the 24-hour reflection and 6-month disqualification loop depend on it.", "Capital rules, T&C"),
     Rule("conduct_standards", "Conduct standards (no drugs, drunkenness, violence, prostitution)", "user", LOCKED,
          "Cannot be waived for admission. A banned member can only return through a recorded banishment reversal.",
          "Protects every member and every guarantor.", "Admission, guarantees"),
@@ -148,6 +154,10 @@ REGISTER: list[Rule] = [
          "No second activation.", "Part of the product definition and the FET maths.", "Lifetime FSSOs, renewal"),
     Rule("trading_balance_gate", "Trading starts only when the Master balance is equal to or lower than the linked account's balance", "system", LOCKED,
          "Cannot be bypassed.", "Protects the trade-copying structure between Master and linked accounts.", "Master/Slave structure, daily sweep, funded minimums"),
+    Rule("no_auto_deduction", "The RDS never deducts any fee automatically from a member's lifetime loan/gift", "system", LOCKED,
+         "Cannot be switched on for one member or for all.",
+         "Every payment to RNL is asked for and made manually by the member; the RDS confirms receipt before it activates anything (for example FSSO33 and FSSO34).",
+         "Special class, fees, loan/gift promises"),
     Rule("override_audit", "The audit trail and this register", "system", LOCKED,
          "Cannot be switched off, edited or deleted.", "Every other safeguard relies on it.", "All overrides"),
 ]
@@ -191,11 +201,11 @@ def check_request(rule_key: str, reason: str, granted_by: int, approved_by: int 
 LINE_REASONS = ("glitch", "network_downtime", "other_reasonable")
 
 
-def check_line_override(rule_key: str, reason_category: str, reason: str, first_approver: int,
-                        final_approver: int, member_ceo_id: int | None, member_ed_id: int | None,
+def check_line_override(rule_key: str, reason_category: str, reason: str, ceo_approver: int,
+                        ed_approver: int, gmd_approver: int, member_ceo_id: int | None, member_ed_id: int | None,
                         member_id: int | None = None) -> tuple[bool, str]:
-    """The member's own line may waive certain rules: the linked CEO gives first approval and the
-    linked ED gives the final approval. Pure function, easy to test."""
+    """The member's own line may waive certain rules in three steps: the linked CEO gives first approval, the linked
+    ED gives second approval, and the GMD gives the final approval. Pure function, easy to test."""
     rule = get_rule(rule_key)
     if rule is None or not rule.line_override:
         return False, "This rule cannot be overridden by the member's line."
@@ -205,27 +215,32 @@ def check_line_override(rule_key: str, reason_category: str, reason: str, first_
         return False, f"A reason of at least {MIN_REASON_CHARS} characters is required."
     if member_ceo_id is None or member_ed_id is None:
         return False, "The member has no linked CEO and ED on record."
-    if first_approver != member_ceo_id:
+    if ceo_approver != member_ceo_id:
         return False, "First approval must come from the member's linked CEO."
-    if final_approver != member_ed_id:
-        return False, "Final approval must come from the member's linked ED."
-    if member_id is not None and member_id in (first_approver, final_approver):
+    if ed_approver != member_ed_id:
+        return False, "Second approval must come from the member's linked ED."
+    if not is_gmd(gmd_approver):
+        return False, "Final approval must come from the GMD."
+    if len({ceo_approver, ed_approver, gmd_approver}) < 3:
+        return False, "The three approvals must come from three different people."
+    if member_id is not None and member_id in (ceo_approver, ed_approver, gmd_approver):
         return False, "Nobody can approve an override about themselves."
     return True, "OK"
 
 
 async def grant_line_override(rule_key: str, member_id: int, reason_category: str, reason: str,
-                              first_approver: int, final_approver: int,
+                              ceo_approver: int, ed_approver: int, gmd_approver: int,
                               member_ceo_id: int | None, member_ed_id: int | None) -> tuple[bool, str, int | None]:
-    """Record a line override. The CEO's first approval and the ED's final approval are both saved."""
-    import db
-    ok, message = check_line_override(rule_key, reason_category, reason, first_approver, final_approver,
+    """Record a line override. All three approvals are saved (the chain is stored with the record)."""
+    import db, json
+    ok, message = check_line_override(rule_key, reason_category, reason, ceo_approver, ed_approver, gmd_approver,
                                       member_ceo_id, member_ed_id, member_id)
     if not ok:
         return False, message, None
-    new_id = await db.record_override(rule_key, "user", member_id, reason_category, reason.strip(),
-                                      first_approver, final_approver, None)
-    log.info("Line override %s on member %s: CEO %s then ED %s", rule_key, member_id, first_approver, final_approver)
+    chain = json.dumps({"category": reason_category, "ceo": ceo_approver, "ed": ed_approver, "gmd": gmd_approver})
+    new_id = await db.record_override(rule_key, "user", member_id, chain, reason.strip(),
+                                      ceo_approver, gmd_approver, None)
+    log.info("Line override %s on member %s: CEO %s, ED %s, GMD %s", rule_key, member_id, ceo_approver, ed_approver, gmd_approver)
     return True, "Override recorded. The member may start again immediately.", new_id
 
 

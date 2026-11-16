@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """
 The six sections of the Brief Introduction to RNL.
 
@@ -12,7 +11,7 @@ SECTIONS = [
         "slug": 'who',
         "title": 'Who we are',
         "html": (
-            '<p class="lead">Repellano Nigeria Limited (RNL) is an uncommon provider of financial support services, built on a “zero-risk-to-your-own-money” philosophy.</p>'
+            '<p class="lead">Repellano Nigeria Limited (RNL) is an uncommon provider of financial support services, built on a “zero-risk to your own money” philosophy.</p>'
             '<p>We never charge you fees upfront and never trade with your money. We trade with our own capital: any profit we generate is ours, and a share of it is gifted to you as a cash loan.</p>'
             '<div class="note"><p>To secure your $10 starter loan, you place a refundable $10 security deposit in escrow with a third-party processor. RNL never collects it.</p>'
             '</div>'
