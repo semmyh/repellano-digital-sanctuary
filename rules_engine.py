@@ -17,7 +17,7 @@ LAGOS = ZoneInfo("Africa/Lagos")
 # --- CONSTANTS FROM THE RULES ---
 MIN_AGE = 20
 TOTAL_FSSOS = 35
-COMPULSORY = (1, 2)                       # taken in order, never together, once each
+COMPULSORY = (1, 2, 6)                       # taken in order, never together, once each
 SUBSEQUENT_CAPITAL_RATIO = Decimal("0.5")  # 50% of accumulated WON profit shares
 RENEWAL_REST_DAYS = 14
 FREE_FSSO1_DELETION_DAYS = 30
@@ -38,26 +38,33 @@ MAX_TRADE_CYCLES = 3               # [OPEN] what happens after 3 LOSSes; is the 
 
 TIERS: dict[str, Tier] = {
     "lead": Tier("Registered Lead", 1, 0, False, None),                       # FSSO1 only, 30 days free
-    "paid": Tier("Paid Client / Lead", 3, 4, True, None),                     # no fine stated
-    "vip": Tier("VIP", 4, 6, False, None, 250_000),                           # serious breach: back to Paid, no refund
-    "resident": Tier("Repellano Resident", 5, 8, False, (2_000_000, 3_000_000), 1_000_000),
-    "citizen": Tier("Repellano Citizen", 6, 10, False, (3_500_000, 5_000_000), 3_000_000),
+    "paid": Tier("Paid Client / Lead", 4, 4, True, None),                     # no fine stated
+    "vip": Tier("VIP", 5, 6, False, None, 250_000),                           # serious breach: back to Paid, no refund
+    "resident": Tier("Repellano Resident", 6, 8, False, (2_000_000, 3_000_000), 1_000_000),
+    "citizen": Tier("Repellano Citizen", 7, 10, False, (3_500_000, 5_000_000), 3_000_000),
 }
 
 
 # --- FSSO1 ONE-HOUR FUNDING RULE ---
 FSSO1_FUNDING_DEADLINE_HOURS = 1     # after RNL sends the $10 loan, the member must fund the account within an hour
+FSSO1_FUNDING_GRACE_MINUTES = 15     # after the hour the member gets a reminder and ONE more 15-minute window
 FSSO1_RESTRICTION_MONTHS = 6         # otherwise: restricted from the RDS, and the $10 deposit goes to RNL
 
 FSSO1_FUNDING_WARNING = (
     "Before you place your $10 security deposit, please note: once RNL sends you the $10 loan, "
-    "you must fund your trading account within one hour. If you do not, you will be restricted "
-    "from the RDS for 6 months and your $10 security deposit will go to RNL as repayment of the "
-    "$10 loan. You then keep the $10 loan in return for your deposit."
+    "you must fund your trading account within one hour. If you do not, you will get a reminder and "
+    "another 15 minutes. If the 15 minutes pass without funding, you are treated as having walked away "
+    "with the $10 loan: you will be restricted from the RDS for 6 months and your $10 security deposit "
+    "will go to RNL as repayment of the $10 loan. You then keep the $10 loan in return for your deposit."
+)
+FSSO1_REMINDER_NOTICE = (
+    "Reminder: the hour to fund your trading account has passed. You have 15 more minutes. If the account "
+    "is still not funded then, you will be treated as having walked away with the $10 loan."
 )
 FSSO1_TIMEOUT_NOTICE = (
-    "You did not fund your trading account within one hour of receiving the $10 loan. As explained "
-    "before you placed your deposit, you are restricted from the RDS for the next 6 months, and your "
+    "You did not fund your trading account within one hour of receiving the $10 loan, or in the extra "
+    "15 minutes that followed. As explained before you placed your deposit, you are treated as having "
+    "walked away with the $10 loan, you are restricted from the RDS for the next 6 months, and your "
     "$10 security deposit goes to RNL as repayment of the loan. Please keep the $10 loan as a return "
     "of your security deposit."
 )
@@ -67,11 +74,27 @@ def funding_deadline(loan_sent_at: datetime) -> datetime:
     return loan_sent_at + timedelta(hours=FSSO1_FUNDING_DEADLINE_HOURS)
 
 
+def funding_grace_end(loan_sent_at: datetime) -> datetime:
+    return funding_deadline(loan_sent_at) + timedelta(minutes=FSSO1_FUNDING_GRACE_MINUTES)
+
+
+def funding_state(loan_sent_at: datetime, funded_at: datetime | None, now: datetime) -> str:
+    """funded_on_time | funded_in_grace | waiting | reminder_window | walked_away.
+    The hour is strictly 60 minutes from the moment the loan is sent (funding at exactly 60:00 is on time). After it the
+    member gets a reminder and ONE more 15-minute window. If that also passes, the member has walked away with the loan."""
+    deadline, grace_end = funding_deadline(loan_sent_at), funding_grace_end(loan_sent_at)
+    if funded_at is not None:
+        if funded_at <= deadline:
+            return "funded_on_time"
+        return "funded_in_grace" if funded_at <= grace_end else "walked_away"
+    if now <= deadline:
+        return "waiting"
+    return "reminder_window" if now <= grace_end else "walked_away"
+
+
 def funding_timed_out(loan_sent_at: datetime, funded_at: datetime | None, now: datetime) -> bool:
-    """The hour is strictly 60 minutes from the moment the loan is sent. True if the member funded
-    after that, or has not funded and the 60 minutes have passed (funding at exactly 60:00 is on time)."""
-    deadline = funding_deadline(loan_sent_at)
-    return (funded_at > deadline) if funded_at is not None else (now > deadline)
+    """True once the member has walked away with the $10 loan (the hour and the extra 15 minutes are both over)."""
+    return funding_state(loan_sent_at, funded_at, now) == "walked_away"
 
 
 def is_funded(fsso_no: int, linked_account_balance_usd) -> bool:
@@ -102,6 +125,8 @@ def restriction_end(start: datetime) -> datetime:
 
 # --- PROFIT-SHARE REMITTANCE RULE ---
 REMITTANCE_DEADLINE_HOURS = 1        # remit RNL's profit share within 1 hour of RNL's request (fiat transfer only)
+REMITTANCE_FIRST_WARNING_MINUTES = 30   # first warning, then 30 more minutes
+REMITTANCE_FINAL_WARNING_MINUTES = 15   # second and final warning, then 15 more minutes
 REMITTANCE_GRACE_HOURS = 1           # after a waiver by the member's CEO (first) and ED (final): one more hour
 
 
@@ -127,18 +152,154 @@ def upgrade_allowed(target_tier: str, lifetime_loan_gift_usd, ngn_per_usd) -> bo
 
 def remittance_status(requested_at: datetime, paid_at: datetime | None, now: datetime,
                       waived_at: datetime | None = None) -> str:
-    """on_time | pending | late_ban_due | pending_after_waiver | paid_after_waiver | permanent_ban_due.
-    Late: lifetime ban from the RDS, unless the member's CEO and ED waive it for good reason; after a
-    waiver the member has one more hour, failing which the ban is permanent."""
-    deadline = requested_at + timedelta(hours=REMITTANCE_DEADLINE_HOURS)
-    if paid_at is not None and paid_at <= deadline:
-        return "on_time"
-    if waived_at is None:
-        return "pending" if (paid_at is None and now <= deadline) else "late_ban_due"
-    grace_end = waived_at + timedelta(hours=REMITTANCE_GRACE_HOURS)
-    if paid_at is not None and paid_at <= grace_end:
-        return "paid_after_waiver"
-    return "pending_after_waiver" if now <= grace_end else "permanent_ban_due"
+    """The member remits RNL's share within 1 hour of the request. Late: a first warning and 30 more minutes, then a second
+    and final warning and 15 more minutes, then the consequence for their tier (see remittance_consequence).
+    Statuses: on_time | pending | first_warning | final_warning | consequence_due | paid_after_first_warning |
+    paid_after_final_warning | pending_after_waiver | paid_after_waiver | permanent_consequence_due.
+    The member's CEO (first) and ED (final) may waive it for good reason; the member then has another 1 hour to pay
+    the outstanding amount, failing which the consequence becomes permanent for a Paid member and applies in full to a
+    VIP, Resident or Citizen."""
+    first_end = requested_at + timedelta(hours=REMITTANCE_DEADLINE_HOURS)
+    second_end = first_end + timedelta(minutes=REMITTANCE_FIRST_WARNING_MINUTES)
+    final_end = second_end + timedelta(minutes=REMITTANCE_FINAL_WARNING_MINUTES)
+    if waived_at is not None:
+        grace_end = waived_at + timedelta(hours=REMITTANCE_GRACE_HOURS)
+        if paid_at is not None and paid_at <= grace_end:
+            return "paid_after_waiver"
+        return "pending_after_waiver" if now <= grace_end else "permanent_consequence_due"
+    if paid_at is not None:
+        if paid_at <= first_end:
+            return "on_time"
+        if paid_at <= second_end:
+            return "paid_after_first_warning"
+        return "paid_after_final_warning" if paid_at <= final_end else "consequence_due"
+    if now <= first_end:
+        return "pending"
+    if now <= second_end:
+        return "first_warning"
+    return "final_warning" if now <= final_end else "consequence_due"
+
+
+# --- ONE REGISTERED BANK ACCOUNT ---
+def _name_tokens(name: str) -> set[str]:
+    import re as _re
+    return {t for t in _re.split(r"[^a-z0-9]+", name.casefold()) if t}
+
+
+def names_match(registered_name: str, bank_account_name: str) -> bool:
+    """The name on the bank account must match the name registered on the RDS. Order, case and punctuation do not matter,
+    and a bank may leave out a middle name as long as at least two names are shared."""
+    a, b = _name_tokens(registered_name), _name_tokens(bank_account_name)
+    if not a or not b:
+        return False
+    return a == b or (min(len(a), len(b)) >= 2 and (a <= b or b <= a))
+
+
+def bank_account_ok(registered: dict, used: dict) -> tuple[bool, str]:
+    """A paid member registers ONE bank account and uses only that account for every deposit and withdrawal in the RDS
+    for as long as they remain a member. The account name must match the name registered on the RDS.
+    registered / used: {"name": ..., "number": ...}"""
+    if not names_match(registered["name"], used["name"]):
+        return False, "The name on the bank account must match the name registered on the RDS."
+    if str(used["number"]).strip() != str(registered["number"]).strip():
+        return False, "Only your one registered bank account can be used for deposits and withdrawals."
+    return True, "OK"
+
+
+BANK_ACCOUNT_CLOSED_CONSEQUENCE = "exit"     # if the one registered bank account is closed, the member is exited from the RDS
+BANK_ACCOUNT_REMINDER = ("Please avoid any action that could lead to the closure of the bank account you registered with the RDS. "
+                         "If it is closed, you will be exited from the RDS.")
+
+
+# --- EXECUTIVE INCOME SHARING AND WEEKLY DISBURSEMENT ---
+# All income (profit sharing, Admin Fees and Renewal Fees) is shared between the GMD and the executive the lead belongs to
+# (the referred executive, or the one assigned by the round robin).
+INCOME_SPLITS = {
+    "ed": {"gmd": Decimal("62.5"), "ed": Decimal("37.5")},
+    "ceo": {"gmd": Decimal("67.5"), "ceo": Decimal("32.5")},
+}
+DISBURSEMENT_WEEKDAY = 5                      # Saturday
+DISBURSEMENT_HOUR, DISBURSEMENT_MINUTE = 23, 59
+
+
+def split_income(amount, lead_owner_role: str) -> dict:
+    """Split one payment between the GMD and the executive who owns the lead. The cents left over by rounding go to the GMD,
+    so the parts always add up to the amount. [A lead owned by the GMD is not covered by the rules yet.]"""
+    role = lead_owner_role.lower()
+    if role not in INCOME_SPLITS:
+        raise ValueError("No income-sharing rule for this role.")
+    total = _money(amount)
+    parts = {k: _money(total * pct / 100) for k, pct in INCOME_SPLITS[role].items() if k != "gmd"}
+    parts["gmd"] = total - sum(parts.values())
+    return parts
+
+
+def next_disbursement(now: datetime) -> datetime:
+    """Income due to the GMD, each ED and each CEO is swept to their registered bank accounts once a week,
+    on Saturday at exactly 11:59 pm (Lagos time), and an income composition report follows at once."""
+    now = now.astimezone(LAGOS)
+    days_ahead = (DISBURSEMENT_WEEKDAY - now.weekday()) % 7
+    when = (now + timedelta(days=days_ahead)).replace(hour=DISBURSEMENT_HOUR, minute=DISBURSEMENT_MINUTE, second=0, microsecond=0)
+    return when if when >= now else when + timedelta(days=7)
+
+
+# --- LEAD PROFILING: reminders, notifications, resubmission, reasons ---
+GUARANTOR_RESPONSE_HOURS = 24
+GUARANTOR_REMINDER_EVERY_HOURS = 2
+GUARANTOR_REMINDER_TONES = ("friendly", "gentle", "firm", "firm", "urgent", "urgent", "urgent", "very urgent", "very urgent", "final", "final")
+NOTIFICATION_OFFSETS_MINUTES = (0, 15, 30)         # the 15-minute triple tap; cancelled once the member opens it
+NEGATIVE_ATTESTATION_BAN_DAYS = 180
+
+
+def guarantor_reminders(sent_at: datetime) -> list[tuple[datetime, str]]:
+    """Reminders every 2 hours across the 24-hour window, each with a more urgent tone than the last."""
+    n = GUARANTOR_RESPONSE_HOURS // GUARANTOR_REMINDER_EVERY_HOURS - 1
+    return [(sent_at + timedelta(hours=GUARANTOR_REMINDER_EVERY_HOURS * (i + 1)), GUARANTOR_REMINDER_TONES[min(i, len(GUARANTOR_REMINDER_TONES) - 1)])
+            for i in range(n)]
+
+
+def attestation_message(lead_name: str, hours_left: int, limit: int = 5) -> str:
+    return (f"CHARACTER ATTESTATION REQUEST\n{lead_name} has identified you as their Guarantor for entry into the Repellano Sanctuary.\n"
+            f"Action required: you have {hours_left} hours left to respond. Failure to respond will result in the disqualification of {lead_name}.")
+
+
+def notification_times(t0: datetime, opened_at: datetime | None = None) -> list[datetime]:
+    """T-0, T+15m and T+30m; any push after the member has opened the notification is cancelled."""
+    times = [t0 + timedelta(minutes=m) for m in NOTIFICATION_OFFSETS_MINUTES]
+    return [t for t in times if opened_at is None or t <= opened_at]
+
+
+def resubmission_next(counter: int) -> tuple[int, str]:
+    """The One-More-Chance rule: the first mismatch moves the counter from 0 to 1 and both people may resubmit; a second
+    mismatch on the same lead is a hard reject."""
+    return (counter + 1, "resubmit") if counter == 0 else (counter + 1, "hard_reject")
+
+
+DISQUALIFICATION_REASONS = {
+    1: "Account Security: Your Telegram account must be at least 180 days old.",
+    2: "Profile Verification: A valid profile photo with a clear human face is required.",
+    3: "Identity Mismatch: The Date of Birth provided does not match official records.",
+    4: "NIN Invalid: The NIN provided could not be verified by NIMC.",
+    5: "Guarantor Security: Guarantor's Telegram account is too new.",
+    6: "Guarantor Age: Official records show the Guarantor is under 25 years old.",
+    7: "Negative Character Attestation",
+    8: "Data Mismatch: Guarantor details do not match Client's input (Final Attempt).",
+}
+
+
+def disqualified_until(reason_no: int, now: datetime) -> datetime | None:
+    """Reason 7 (negative attestation) disqualifies for 180 days; the others are final."""
+    return now + timedelta(days=NEGATIVE_ATTESTATION_BAN_DAYS) if reason_no == 7 else None
+
+
+NON_MEMBER_GUARANTEE_LIMIT = 1       # a relative who is not an RDS member can give only 1 guarantee
+
+
+def guarantee_limit_reached(tier_key: str, guarantees_given: int) -> bool:
+    """The Limit Checker: a guarantor at their limit gets an immediate 'Limit Reached' error. The limit is their tier's
+    (tier_key "paid", "vip", "resident" or "citizen") or 1 for a relative who is not an RDS member ("non_member")."""
+    limit = NON_MEMBER_GUARANTEE_LIMIT if tier_key == "non_member" else TIERS[tier_key].max_guarantees
+    return guarantees_given >= limit
 
 
 # --- FEES, DEPOSIT AND SCHEDULE (from FSSO_Matrix.xlsx) ---
@@ -165,7 +326,7 @@ class FssoInfo:
     proof_required: bool             # official document or strong proof required
     proof_document: str | None       # which document
     deliverable: str | None = None   # what a special-class FSSO delivers (FSSO33 and FSSO34)
-    must_renew: bool = False         # FSSO2 is the only FSSO that MUST be renewed after its duration and the 2-week pause
+    must_renew: bool = False         # FSSO2 and FSSO6 MUST be renewed after their duration and the 14-day pause
 
     @property
     def is_lifetime(self) -> bool:
@@ -182,41 +343,41 @@ class FssoInfo:
 
 
 FSSO_SCHEDULE: dict[int, FssoInfo] = {
-    1: FssoInfo('Starter Trader Fund', 'Core Financial Foundation', 50000, None, None, 10, 10, 375, 150, 150, False, False, 20, False, False, None),
-    2: FssoInfo('Rainy Day Fund', 'Core Financial Foundation', 50000, None, 730, 50, 50, 1600, 750, 750, False, False, 20, False, False, None, None, True),
-    3: FssoInfo('My Daily Meal', 'Living Essentials', 50000, 30000, 90, 50, 50, 1150, 500, 500, False, False, 20, False, False, None),
-    4: FssoInfo('My Annual Rent', 'Living Essentials', 50000, 30000, 365, 50, 50, 1600, 750, 750, False, False, 25, False, False, None),
-    5: FssoInfo('My Annual Clothing', 'Living Essentials', 50000, 30000, 365, 50, 50, 1150, 500, 500, False, False, 20, False, False, None),
-    6: FssoInfo('My Health Insurance', 'Living Essentials', 50000, 30000, 365, 50, 50, 1600, 750, 750, False, False, 20, False, False, None),
-    7: FssoInfo('My New Phone', 'Lifestyle, Bills & Comfort', 50000, 30000, 1460, 50, 50, 900, 375, 375, False, False, 20, False, False, None),
-    8: FssoInfo('My Monthly Bills', 'Lifestyle, Bills & Comfort', 50000, 30000, 90, 50, 50, 900, 375, 250, False, False, 20, False, False, None),
-    9: FssoInfo('My Weekend Pepper soup', 'Lifestyle, Bills & Comfort', 50000, 30000, 90, 50, 50, 900, 375, 250, False, False, 20, False, False, None),
-    10: FssoInfo('My Vacation Fund', 'Lifestyle, Bills & Comfort', 50000, 30000, 365, 50, 50, 1600, 750, 750, False, False, 23, False, False, None),
-    11: FssoInfo('My Cancer Medics Fund', 'Intensive Medicare', 50000, 30000, 90, 50, 100, 2200, 1000, 1000, False, False, 23, True, True, 'Medical'),
-    12: FssoInfo('My Dialysis Fund', 'Intensive Medicare', 50000, 30000, 60, 50, 100, 3200, 1500, 1500, False, False, 20, True, True, 'Medical'),
-    13: FssoInfo('My Surgery Fund', 'Intensive Medicare', 50000, 30000, 365, 50, 100, 2200, 1000, 1000, False, False, 23, True, True, 'Medical'),
-    14: FssoInfo('My IVF Fund', 'Intensive Medicare', 50000, 30000, 730, 50, 100, 3200, 1500, 1500, False, False, 23, True, True, 'Medical'),
-    15: FssoInfo('My Point-of-Sale Biz', 'Micro Businesses & Hustles', 50000, 30000, 1095, 50, 50, 1600, 750, 750, False, False, 20, False, False, None),
-    16: FssoInfo('My Mini Importation Biz', 'Micro Businesses & Hustles', 50000, 30000, 1095, 50, 100, 3200, 1500, 1500, False, False, 20, False, False, None),
-    17: FssoInfo('I Work with My Hands', 'Micro Businesses & Hustles', 50000, 30000, 1095, 50, 100, 2200, 1000, 1000, False, False, 20, False, False, None),
-    18: FssoInfo('My Starter Farm Biz', 'Micro Businesses & Hustles', 50000, 30000, 1095, 50, 100, 3200, 1500, 1500, False, False, 20, False, False, None),
-    19: FssoInfo('My Ice Block Biz', 'Micro Businesses & Hustles', 50000, 30000, 1095, 50, 100, 2200, 1000, 1000, False, False, 20, False, True, 'Invoice from Approved Vendor'),
-    20: FssoInfo('My Party Rentals Biz', 'Micro Businesses & Hustles', 50000, 30000, 1095, 50, 100, 2200, 1000, 1000, False, False, 25, False, False, None),
-    21: FssoInfo('Buy & Sell Biz (Market Trader)', 'Micro Businesses & Hustles', 50000, 30000, 1095, 50, 100, 2200, 1000, 1000, False, False, 20, False, False, None),
-    22: FssoInfo('My Tractor Rider Biz', 'Micro Businesses & Hustles', 500000, 200000, 1095, 50, 1500, 12200, 5000, 5000, False, False, 28, False, False, None),
-    23: FssoInfo('My School Fees', 'Life Milestones', 50000, 30000, 365, 50, 100, 2200, 1000, 1000, False, False, 20, False, True, 'Admission Letter'),
-    24: FssoInfo('Our Wedding Expenses', 'Life Milestones', 50000, None, None, 50, 100, 3200, 1500, 1500, False, False, 23, False, True, 'Marriage Certificate'),
-    25: FssoInfo('Our New Baby Fund', 'Life Milestones', 50000, 30000, 730, 50, 100, 2200, 1000, 1000, False, False, 23, False, True, 'Birth Certificate'),
-    26: FssoInfo('My Pension Booster', 'Life Milestones', 50000, None, None, 50, 1000, 10200, 4500, 4500, False, False, 30, False, True, 'Pension Certificate'),
-    27: FssoInfo('My Japa Dream', 'Life Milestones', 50000, 30000, 1095, 50, 100, 2200, 1000, 1000, False, False, 20, False, False, None),
-    28: FssoInfo('My Plot of Land', 'Land Assets & Infrastructure', 250000, None, None, 50, 500, 5750, 2500, 2500, False, False, 20, False, True, 'Land Purchase Proof'),
-    29: FssoInfo('Secure My Land', 'Land Assets & Infrastructure', 250000, None, None, 50, 500, 5750, 2500, 2500, False, False, 20, False, True, 'Land Purchase Proof'),
-    30: FssoInfo('Build My Shelter', 'Land Assets & Infrastructure', 250000, None, None, 50, 1000, 11500, 5000, 5000, False, False, 20, False, True, 'Land Purchase Proof'),
-    31: FssoInfo('My Solar Power Fund', 'Land Assets & Infrastructure', 250000, 30000, 1460, 50, 500, 5750, 2500, 2500, False, False, 20, False, True, 'Invoice from Approved Vendor'),
-    32: FssoInfo('Home Furnishing', 'Land Assets & Infrastructure', 250000, 30000, 1460, 50, 500, 5750, 2500, 2500, False, False, 20, False, False, None),
-    33: FssoInfo('My Prop Funded Dream', 'Last Destination', 5000000, None, None, None, None, None, None, None, True, True, 30, False, False, None, '$50K Lifetime Prop Firm Account setup with own trading team'),
-    34: FssoInfo('My FX Trader Bot', 'Last Destination', 5500000, None, None, None, None, None, None, None, True, True, 30, False, False, None, 'Automated Lifetime trading system with $1k trading balance & monthly ROI of 100%'),
-    35: FssoInfo('On My Own (OMO) Level', 'Last Destination', 2000000, None, None, 50, 4500, 57000, 25000, 25000, True, False, 20, False, False, None),
+    1: FssoInfo('Starter Trader Fund', 'Core Financial Foundation', 50000, None, None, 10, 10, 375, 150, 150, False, False, 20, False, False, None, None, False),
+    2: FssoInfo('Rainy Day Fund', 'Core Financial Foundation', 50000, 30000, 730, 50, 50, 1600, 750, 750, False, False, 20, False, False, None, None, True),
+    3: FssoInfo('My Daily Meal', 'Living Essentials', 50000, 30000, 90, 50, 50, 1150, 500, 500, False, False, 20, False, False, None, None, False),
+    4: FssoInfo('My Annual Rent', 'Living Essentials', 50000, 30000, 365, 50, 50, 1600, 750, 750, False, False, 25, False, True, 'Age', None, False),
+    5: FssoInfo('My Annual Clothing', 'Living Essentials', 50000, 30000, 365, 50, 50, 1150, 500, 500, False, False, 20, False, False, None, None, False),
+    6: FssoInfo('My Health Insurance', 'Living Essentials', 50000, 30000, 365, 50, 50, 1600, 750, 750, False, False, 20, False, False, None, None, True),
+    7: FssoInfo('My New Phone', 'Lifestyle, Bills & Comfort', 50000, 30000, 1460, 50, 50, 900, 375, 375, False, False, 20, False, False, None, None, False),
+    8: FssoInfo('My Monthly Bills', 'Lifestyle, Bills & Comfort', 50000, 30000, 90, 50, 50, 900, 375, 250, False, False, 20, False, False, None, None, False),
+    9: FssoInfo('My Weekend Pepper soup', 'Lifestyle, Bills & Comfort', 50000, 30000, 90, 50, 50, 900, 375, 250, False, False, 20, False, False, None, None, False),
+    10: FssoInfo('My Vacation Fund', 'Lifestyle, Bills & Comfort', 50000, 30000, 365, 50, 50, 1600, 750, 750, False, False, 23, False, True, 'Age', None, False),
+    11: FssoInfo('My Cancer Medics Fund', 'Intensive Medicare', 50000, 30000, 90, 50, 100, 2200, 1000, 1000, False, False, 23, True, True, 'Medical + Age', None, False),
+    12: FssoInfo('My Dialysis Fund', 'Intensive Medicare', 50000, 30000, 60, 50, 100, 3200, 1500, 1500, False, False, 20, True, True, 'Medical', None, False),
+    13: FssoInfo('My Surgery Fund', 'Intensive Medicare', 50000, 30000, 365, 50, 100, 2200, 1000, 1000, False, False, 23, True, True, 'Medical + Age', None, False),
+    14: FssoInfo('My IVF Fund', 'Intensive Medicare', 50000, 30000, 730, 50, 100, 3200, 1500, 1500, False, False, 23, True, True, 'Medical + Age', None, False),
+    15: FssoInfo('My Point-of-Sale Biz', 'Micro Businesses & Hustles', 50000, 30000, 1095, 50, 50, 1600, 750, 750, False, False, 20, False, False, None, None, False),
+    16: FssoInfo('My Mini Importation Biz', 'Micro Businesses & Hustles', 50000, 30000, 1095, 50, 100, 3200, 1500, 1500, False, False, 20, False, False, None, None, False),
+    17: FssoInfo('I Work with My Hands', 'Micro Businesses & Hustles', 50000, 30000, 1095, 50, 100, 2200, 1000, 1000, False, False, 20, False, False, None, None, False),
+    18: FssoInfo('My Starter Farm Biz', 'Micro Businesses & Hustles', 50000, 30000, 1095, 50, 100, 3200, 1500, 1500, False, False, 20, False, False, None, None, False),
+    19: FssoInfo('My Ice Block Biz', 'Micro Businesses & Hustles', 50000, 30000, 1095, 50, 100, 2200, 1000, 1000, False, False, 20, False, True, 'Invoice from Approved Vendor', None, False),
+    20: FssoInfo('My Party Rentals Biz', 'Micro Businesses & Hustles', 50000, 30000, 1095, 50, 100, 2200, 1000, 1000, False, False, 25, False, True, 'Age', None, False),
+    21: FssoInfo('Buy & Sell Biz (Market Trader)', 'Micro Businesses & Hustles', 50000, 30000, 1095, 50, 100, 2200, 1000, 1000, False, False, 20, False, False, None, None, False),
+    22: FssoInfo('My Tractor Rider Biz', 'Micro Businesses & Hustles', 500000, 200000, 1095, 50, 1500, 12200, 5000, 5000, False, False, 28, False, True, 'Age', None, False),
+    23: FssoInfo('My School Fees', 'Life Milestones', 50000, 30000, 365, 50, 100, 2200, 1000, 1000, False, False, 20, False, True, 'Admission Letter', None, False),
+    24: FssoInfo('Our Wedding Expenses', 'Life Milestones', 50000, None, None, 50, 100, 3200, 1500, 1500, False, False, 23, False, True, 'Marriage Certificate + Age', None, False),
+    25: FssoInfo('Our New Baby Fund', 'Life Milestones', 50000, 30000, 730, 50, 100, 2200, 1000, 1000, False, False, 23, False, True, 'Age', None, False),
+    26: FssoInfo('My Pension Booster', 'Life Milestones', 50000, None, None, 50, 1000, 10200, 4500, 4500, False, False, 30, False, True, 'Pension Certificate', None, False),
+    27: FssoInfo('My Japa Dream', 'Life Milestones', 50000, 30000, 1095, 50, 100, 2200, 1000, 1000, False, False, 20, False, False, None, None, False),
+    28: FssoInfo('My Plot of Land', 'Land Assets & Infrastructure', 250000, None, None, 50, 500, 5750, 2500, 2500, False, False, 20, False, True, 'Land Purchase Proof', None, False),
+    29: FssoInfo('Secure My Land', 'Land Assets & Infrastructure', 250000, None, None, 50, 500, 5750, 2500, 2500, False, False, 20, False, True, 'Land Purchase Proof', None, False),
+    30: FssoInfo('Build My Shelter', 'Land Assets & Infrastructure', 250000, None, None, 50, 1000, 11500, 5000, 5000, False, False, 20, False, True, 'Land Purchase Proof', None, False),
+    31: FssoInfo('My Solar Power Fund', 'Land Assets & Infrastructure', 250000, 30000, 1460, 50, 500, 5750, 2500, 2500, False, False, 20, False, True, 'Invoice from Approved Vendor', None, False),
+    32: FssoInfo('Home Furnishing', 'Land Assets & Infrastructure', 250000, 30000, 1460, 50, 500, 5750, 2500, 2500, False, False, 20, False, False, None, None, False),
+    33: FssoInfo('My Prop Funded Dream', 'Last Destination', 5000000, None, None, None, None, None, None, None, True, True, 30, False, True, 'Age', 'A $50K lifetime Prop Firm trading account with a paid team of profitable traders', False),
+    34: FssoInfo('My FX Trader Bot', 'Last Destination', 5500000, None, None, None, None, None, None, None, True, True, 30, False, True, 'Age', 'An automated lifetime trading system with a $1,000 trading balance and profitable monthly returns', False),
+    35: FssoInfo('On My Own (OMO) Level', 'Last Destination', 2000000, None, None, 50, 4500, 57000, 25000, 25000, True, False, 35, False, True, 'Age', None, False),
 }
 
 
@@ -405,12 +566,27 @@ def fine_in_range(tier_key: str, amount_ngn: int) -> bool:
 
 
 # --- ACCESS GATEKEEPING ---
+def occupies_slot(fsso_no: int, activation_ended_at: datetime | None, now: datetime) -> bool:
+    """A member's tier limit counts ACTIVE DURATIONS. An FSSO holds a slot from the moment trading commences, through
+    its locked duration, until the duration and the 14-day pause have ended. A lifetime FSSO has no countdown, so it
+    holds a slot only while it is activated (until the target is reached and settlement is complete)."""
+    if activation_ended_at is None:
+        return True
+    duration = FSSO_SCHEDULE[fsso_no].duration_days
+    if duration is None:
+        return False
+    return now < activation_ended_at + timedelta(days=duration + RENEWAL_REST_DAYS)
+
+
 def check_fsso_access(fsso_no: int, tier_key: str, completed: set[int], active: set[int]) -> tuple[bool, str]:
     """
     Decide whether a member may start FSSO `fsso_no` right now.
       completed: FSSOs the member has finished
-      active:    FSSOs currently ACTIVATED (trading commenced and not yet settled);
-                 an FSSO in its locked duration does NOT count
+      active:    FSSOs currently holding a slot: activated, or inside their locked duration and the 14-day pause
+                 (see occupies_slot)
+    FSSO1, FSSO2 and FSSO6 are compulsory for every paid member. FSSO1 and FSSO2 run one after the other, never together.
+    FSSO2 and FSSO6 may run one after the other or together (the capital rules still apply). Outside FSSO1, a Paid member
+    runs at most 4 FSSOs at once (FSSO2 and FSSO6 included); VIPs 5, Residents 6, Citizens 7.
     Returns (allowed, reason).
     """
     if not 1 <= fsso_no <= TOTAL_FSSOS:
@@ -421,34 +597,79 @@ def check_fsso_access(fsso_no: int, tier_key: str, completed: set[int], active: 
         return False, "This FSSO is already activated; duplicate cycles are not allowed."
     if fsso_no == 1 and 1 in completed:
         return False, "FSSO1 is for life and can only be taken once."
-    # FSSO2 lasts 2 years and MUST be renewed after its duration and the 2-week pause, so taking it again is a renewal.
+    # FSSO2 and FSSO6 are renewed after their duration and the pause, so taking them again is a renewal.
 
     if fsso_no == 1:
         if active:
             return False, "FSSO1 and FSSO2 must run one after the other, never together."
         return True, "OK"
 
-    if fsso_no == 2:
-        if 1 not in completed:
-            return False, "Complete FSSO1 before FSSO2."
-        if active:
-            return False, "FSSO1 and FSSO2 must run one after the other, never together."
+    tier = TIERS[tier_key]
+    running = {n for n in active if n != 1}          # FSSO1 does not count towards the limit
+
+    if fsso_no in (2, 6):
+        if 1 not in completed or 1 in active:
+            return False, f"Complete FSSO1 before FSSO{fsso_no}."
+        if len(running) >= tier.max_simultaneous:
+            return False, f"Your tier ({tier.name}) allows {tier.max_simultaneous} FSSOs activated at a time."
         return True, "OK"
 
-    # FSSO3 to FSSO35
+    # all other FSSOs
     if 2 not in completed:
         return False, "Complete FSSO2 before unlocking the other FSSOs."
-    tier = TIERS[tier_key]
-    if len(active) >= tier.max_simultaneous:
+    if len(running) >= tier.max_simultaneous:
         return False, f"Your tier ({tier.name}) allows {tier.max_simultaneous} FSSOs activated at a time."
     return True, "OK"
+
+
+# --- AGE EVIDENCE AND THE GUARANTOR AGE CHECK ---
+AGE_EVIDENCE_TYPES = ("birth_certificate", "sworn_affidavit")
+AFFIDAVIT_MIN_MONTHS = 6                     # a sworn affidavit must be made at least 6 months before accessing the FSSO
+GUARANTOR_AGE_DECEIT_BAN_MONTHS = 12         # one-year collateral ban for BOTH the guarantor and the guaranteed
+
+
+def age_evidence_required(fsso_no: int) -> bool:
+    """Where an FSSO's age requirement is above the 20-year minimum, evidence of age is required."""
+    return FSSO_SCHEDULE[fsso_no].age_limit > MIN_AGE
+
+
+def age_evidence_ok(fsso_no: int, evidence_type: str | None, access_date: date, affidavit_date: date | None = None) -> tuple[bool, str]:
+    """Evidence of age is a birth certificate, or a sworn affidavit made at least 6 months before the FSSO is accessed."""
+    if not age_evidence_required(fsso_no):
+        return True, "Not required"
+    if evidence_type == "birth_certificate":
+        return True, "OK"
+    if evidence_type == "pension_certificate" and fsso_no == 26:
+        return True, "OK"                  # the Pension Certificate counts as evidence of age for FSSO26
+    if evidence_type == "sworn_affidavit":
+        if affidavit_date is None:
+            return False, "Please give the date of the sworn affidavit."
+        made_by = add_months(datetime(affidavit_date.year, affidavit_date.month, affidavit_date.day, tzinfo=LAGOS), AFFIDAVIT_MIN_MONTHS)
+        if made_by.date() <= access_date:
+            return True, "OK"
+        return False, "A sworn affidavit must be made at least 6 months before you access this FSSO."
+    return False, "Evidence of age is required: a birth certificate or a sworn affidavit."
+
+
+def age_on(dob: date, on: date) -> int:
+    return on.year - dob.year - ((on.month, on.day) < (dob.month, dob.day))
+
+
+def guarantor_age_discrepancy(claimed_age: int, verified_dob: date, claimed_on: date, now: datetime) -> tuple[bool, datetime | None]:
+    """Guarantors give no formal proof of age. When a guarantor becomes a paid member, the RDS checks the age they claimed
+    against the verified date of birth. A mismatch is deceit: a one-year collateral ban for the guarantor and the guaranteed.
+    Both return after one year and continue where they stopped, after regularising the breach."""
+    if age_on(verified_dob, claimed_on) == claimed_age:
+        return False, None
+    return True, add_months(now, GUARANTOR_AGE_DECEIT_BAN_MONTHS)
 
 
 # --- AGE LIMITS, DISQUALIFICATION NOTICES, WAIVERS, FSSO LAUNCH CONSENT ---
 NO_WAIVER_SUFFIX = "There is no waiver privilege for this."
 WAIVER_SUFFIX = "There is a waiver privilege for this. Apply for a waiver and state your reason."
 WAIVER_DIGEST_HOUR = 9               # pending waiver requests go to each line CEO daily from 9am (Lagos)
-WAIVER_GMD_DIGEST_HOUR = 11          # the ED's approvals reach the GMD, as one schedule, by 11am for the final decision
+WAIVER_GMD_DIGEST_HOUR = 11          # where (and ONLY where) the GMD's final approval is explicitly required, the ED's approvals reach the GMD by 11am
+GMD_FINAL_REQUIRED: set[str] = set()  # rule keys that need the GMD's final approval; none yet. The default is CEO first, ED final.
 CONSENT_THINK_HOURS = 24
 CONSENT_DISQUALIFY_MONTHS = 6
 
@@ -519,20 +740,21 @@ def next_digest_time(now: datetime) -> datetime:
 def waiver_new(member_id: int, rule_key: str, reason: str, ceo_id: int, ed_id: int, now: datetime,
                gmd_id: int | None = None) -> dict:
     """A waiver request, saved by the backend as soon as the member applies. It starts with the line CEO, then goes
-    to the line ED, and the GMD gives the final decision."""
+    to the line ED, who gives the final decision. Only for rules listed in GMD_FINAL_REQUIRED does it go on to the GMD."""
     return {"member_id": member_id, "rule_key": rule_key, "reason": reason.strip(), "ceo_id": ceo_id,
-            "ed_id": ed_id, "gmd_id": gmd_id, "status": "pending_ceo", "created_at": now, "history": []}
+            "ed_id": ed_id, "gmd_id": gmd_id, "status": "pending_ceo", "created_at": now, "history": [],
+            "gmd_final": rule_key in GMD_FINAL_REQUIRED}
 
 
 def waiver_decide(w: dict, level: str, approve: bool, decider_id: int, now: datetime, note: str = "") -> tuple[bool, str, dict]:
-    """Three levels. The line CEO decides first (9am schedule). Approved requests go together to the line ED
-    (10am schedule). The ED's approvals go together to the GMD (11am schedule), who gives the FINAL decision.
-    A decline at any level ends the request. `notify_member` is set whenever the member must be told:
-    on any decline, and on final approval by the GMD."""
+    """The line CEO decides first (9am schedule). Approved requests go together to the line ED (10am schedule), who gives
+    the FINAL decision. Only where a rule explicitly requires it do the ED's approvals go on to the GMD (11am schedule).
+    A decline at any level ends the request. `notify_member` is set on any decline and on final approval."""
     w = dict(w)
+    ed_yes = "pending_gmd" if w.get("gmd_final") else "approved"
     chain = {
         "ceo": ("pending_ceo", "ceo_id", "pending_ed", "declined_by_ceo", "Only the member's line CEO can give the first decision."),
-        "ed": ("pending_ed", "ed_id", "pending_gmd", "declined_by_ed", "Only the member's line ED can give the second decision."),
+        "ed": ("pending_ed", "ed_id", ed_yes, "declined_by_ed", "Only the member's line ED can give this decision."),
         "gmd": ("pending_gmd", "gmd_id", "approved", "declined_by_gmd", "Only the GMD can give the final decision."),
     }
     if level not in chain:
@@ -554,7 +776,7 @@ def waiver_notice(w: dict) -> str | None:
     """What the member is told, or None while the request is still moving through the line."""
     return {
         "declined_by_ceo": "Your waiver request was declined at the first level.",
-        "declined_by_ed": "Your waiver request was declined at the second level.",
+        "declined_by_ed": "Your waiver request was declined at the final level.",
         "declined_by_gmd": "Your waiver request was declined at the final level.",
         "approved": "Your waiver request has been approved at the final level.",
     }.get(w["status"])
@@ -597,7 +819,7 @@ WAIVER_ED_DIGEST_HOUR = 10           # CEO-approved requests reach the line ED t
 
 GUARANTOR_MIN_AGE = 25               # approved guarantors are 25 or older (the client must be 20 or older)
 GUARANTOR_MIN_TELEGRAM_DAYS = 180    # and everyone, guarantor and client, has been on Telegram for at least 6 months
-GUARANTOR_CATEGORIES = ("rds_member", "spouse", "parent", "uncle_cousin_or_nephew", "approved_seller")
+GUARANTOR_CATEGORIES = ("rds_member", "spouse", "parent", "uncle_cousin_or_nephew")
 
 NONE_OPTION = "NONE"                 # the real "NONE" choice in the referring-executive list: it triggers round robin
 REFERRING_EXECS = ["GMD"] + [f"ED{i}" for i in range(1, 12)] + [f"CEO{i}" for i in range(1, 51)]   # placeholder names, to be replaced later
@@ -616,7 +838,7 @@ AUTO_DEDUCTION_ALLOWED = False       # the RDS NEVER deducts any fee automatical
 
 def special_class_eligible(fsso_no: int, lifetime_loan_gift_usd, ngn_per_usd) -> bool:
     """A qualifying member (the 200% rule) may choose one of the special class. The RDS then ASKS the member to pay
-    the Admin Fee manually; it never deducts it. [OPEN: confirm that '200%' means 200% of that FSSO's Admin Fee.]"""
+    the Admin Fee manually; it never deducts it. (Confirmed: 200% of that FSSO's Admin Fee.)"""
     if fsso_no not in SPECIAL_CLASS:
         return False
     fee_usd = Decimal(FSSO_SCHEDULE[fsso_no].admin_fee_ngn) / Decimal(str(ngn_per_usd))
@@ -634,7 +856,7 @@ def special_activation(member_id: int, fsso_no: int, fee_confirmed_at: datetime)
 
 def guarantor_eligible(category: str, age: int, telegram_account_days: int = 10 ** 6) -> tuple[bool, str]:
     """An approved guarantor is 25 or older, has been on Telegram for at least 6 months, and is an RDS member or, if not a member, the client's husband or wife, father or mother,
-    uncle, cousin or nephew, or an approved seller of guarantees."""
+    uncle, cousin or nephew."""
     if category not in GUARANTOR_CATEGORIES:
         return False, "This person is not in an approved guarantor category."
     if age < GUARANTOR_MIN_AGE:
@@ -652,6 +874,19 @@ def round_robin_next(last_assigned: dict) -> str:
         when = last_assigned.get(name)
         return (when is not None, when or datetime.min.replace(tzinfo=LAGOS), i)
     return min(enumerate(REFERRING_EXECS), key=key)[1]
+
+
+APPROVED_BROKERS = ["Exness"]        # four more FX brokers will follow once Exness is implemented successfully
+
+
+def next_broker(last_assigned: dict) -> str:
+    """Rule 2: round-robin sequential distribution of the listed broker links, so users are spread evenly among brokers.
+    Rule 1: only trading accounts opened with these approved links count for an FSSO."""
+    def key(item):
+        i, name = item
+        when = last_assigned.get(name)
+        return (when is not None, when or datetime.min.replace(tzinfo=LAGOS), i)
+    return min(enumerate(APPROVED_BROKERS), key=key)[1]
 
 
 def checkin_week(moment: datetime) -> tuple[datetime, datetime]:
@@ -709,8 +944,11 @@ if __name__ == "__main__":
     assert [n for n, i in FSSO_SCHEDULE.items() if i.lifetime_ownership] == [33, 34]
     t0 = datetime(2026, 10, 29, 10, 0, tzinfo=LAGOS)
     assert not funding_timed_out(t0, t0 + timedelta(minutes=59), t0 + timedelta(hours=5))
-    assert funding_timed_out(t0, t0 + timedelta(minutes=61), t0 + timedelta(hours=5))
-    assert funding_timed_out(t0, None, t0 + timedelta(minutes=61)) and not funding_timed_out(t0, None, t0 + timedelta(minutes=30))
+    assert funding_state(t0, None, t0 + timedelta(minutes=30)) == "waiting" and funding_state(t0, None, t0 + timedelta(minutes=61)) == "reminder_window"
+    assert funding_state(t0, None, t0 + timedelta(minutes=75)) == "reminder_window" and funding_state(t0, None, t0 + timedelta(minutes=76)) == "walked_away"
+    assert funding_state(t0, t0 + timedelta(minutes=60), t0) == "funded_on_time" and funding_state(t0, t0 + timedelta(minutes=70), t0) == "funded_in_grace"
+    assert funding_state(t0, t0 + timedelta(minutes=80), t0) == "walked_away" and funding_timed_out(t0, None, t0 + timedelta(minutes=76))
+    assert not funding_timed_out(t0, None, t0 + timedelta(minutes=61))
     assert restriction_end(datetime(2026, 10, 29, tzinfo=LAGOS)).date() == date(2027, 4, 29)
     assert restriction_end(datetime(2026, 8, 31, tzinfo=LAGOS)).date() == date(2027, 2, 28)
     assert restriction_end(datetime(2026, 12, 15, tzinfo=LAGOS)).date() == date(2027, 6, 15)
@@ -728,11 +966,34 @@ if __name__ == "__main__":
     assert check_funding_for_fsso(3, 50, 500, 375)[0] is True and check_funding_for_fsso(3, 50, 400, 320)[0] is False
     r0 = datetime(2026, 10, 30, 9, 0, tzinfo=LAGOS)
     assert remittance_status(r0, r0 + timedelta(minutes=59), r0 + timedelta(hours=3)) == "on_time"
-    assert remittance_status(r0, None, r0 + timedelta(minutes=30)) == "pending"
-    assert remittance_status(r0, None, r0 + timedelta(minutes=61)) == "late_ban_due"
-    assert remittance_status(r0, None, r0 + timedelta(hours=1, minutes=30), waived_at=r0 + timedelta(hours=1, minutes=10)) == "pending_after_waiver"
-    assert remittance_status(r0, r0 + timedelta(hours=2), r0 + timedelta(hours=3), waived_at=r0 + timedelta(hours=1, minutes=10)) == "paid_after_waiver"
-    assert remittance_status(r0, None, r0 + timedelta(hours=3), waived_at=r0 + timedelta(hours=1, minutes=10)) == "permanent_ban_due"
+    assert remittance_status(r0, None, r0 + timedelta(minutes=30)) == "pending" and remittance_status(r0, None, r0 + timedelta(minutes=61)) == "first_warning"
+    assert remittance_status(r0, None, r0 + timedelta(minutes=91)) == "final_warning" and remittance_status(r0, None, r0 + timedelta(minutes=106)) == "consequence_due"
+    assert remittance_status(r0, r0 + timedelta(minutes=80), r0 + timedelta(hours=5)) == "paid_after_first_warning"
+    assert remittance_status(r0, r0 + timedelta(minutes=100), r0 + timedelta(hours=5)) == "paid_after_final_warning"
+    assert remittance_status(r0, r0 + timedelta(minutes=110), r0 + timedelta(hours=5)) == "consequence_due"
+    w0 = r0 + timedelta(hours=2)
+    assert remittance_status(r0, None, w0 + timedelta(minutes=30), waived_at=w0) == "pending_after_waiver"
+    assert remittance_status(r0, w0 + timedelta(minutes=59), w0 + timedelta(hours=3), waived_at=w0) == "paid_after_waiver"
+    assert remittance_status(r0, None, w0 + timedelta(minutes=61), waived_at=w0) == "permanent_consequence_due"
+    assert names_match("Semawon Abiodun Henry", "HENRY SEMAWON") and names_match("Ada Obi", "Obi, Ada") and not names_match("Ada Obi", "Ada Eze") and not names_match("", "Ada")
+    assert bank_account_ok({"name": "Ada Obi", "number": "0123456789"}, {"name": "ADA OBI", "number": "0123456789"})[0]
+    assert not bank_account_ok({"name": "Ada Obi", "number": "0123456789"}, {"name": "Ada Obi", "number": "9999999999"})[0]
+    assert not bank_account_ok({"name": "Ada Obi", "number": "0123456789"}, {"name": "Chidi Eze", "number": "0123456789"})[0]
+    rem = guarantor_reminders(r0); assert len(rem) == 11 and rem[0][0] == r0 + timedelta(hours=2) and rem[-1][0] == r0 + timedelta(hours=22) and rem[0][1] != rem[-1][1]
+    assert notification_times(r0) == [r0, r0 + timedelta(minutes=15), r0 + timedelta(minutes=30)] and notification_times(r0, r0 + timedelta(minutes=5)) == [r0]
+    assert resubmission_next(0) == (1, "resubmit") and resubmission_next(1) == (2, "hard_reject")
+    assert disqualified_until(7, r0) == r0 + timedelta(days=180) and disqualified_until(3, r0) is None and "under 25" in DISQUALIFICATION_REASONS[6]
+    assert not guarantee_limit_reached("non_member", 0) and guarantee_limit_reached("non_member", 1) and not guarantee_limit_reached("vip", 5) and guarantee_limit_reached("vip", 6)
+    assert split_income(1000, "ed") == {"ed": Decimal("375.00"), "gmd": Decimal("625.00")} and split_income(1000, "ceo") == {"ceo": Decimal("325.00"), "gmd": Decimal("675.00")}
+    sp = split_income("33.33", "ceo"); assert sum(sp.values()) == Decimal("33.33") and sp["ceo"] == Decimal("10.83")
+    try:
+        split_income(100, "gmd"); raise SystemExit("a GMD-owned lead should not be split yet")
+    except ValueError:
+        pass
+    assert next_disbursement(datetime(2026, 12, 4, 10, 0, tzinfo=LAGOS)) == datetime(2026, 12, 5, 23, 59, tzinfo=LAGOS)   # a Friday
+    assert next_disbursement(datetime(2026, 12, 5, 23, 59, tzinfo=LAGOS)) == datetime(2026, 12, 5, 23, 59, tzinfo=LAGOS)
+    assert next_disbursement(datetime(2026, 12, 6, 0, 0, tzinfo=LAGOS)) == datetime(2026, 12, 12, 23, 59, tzinfo=LAGOS) and BANK_ACCOUNT_CLOSED_CONSEQUENCE == "exit"
+    assert not guarantee_limit_reached("paid", 3) and guarantee_limit_reached("paid", 4) and guarantee_limit_reached("citizen", 10) and not guarantee_limit_reached("citizen", 9)
     assert fees_in_usd(3, 1500) == Decimal("33.33") and net_balance_usd(3, 1500) == Decimal("66.67")
     assert net_balance_usd(33, 1500) is None
     assert age_requirement_met(4, 24)[0] is False and age_requirement_met(4, 25)[0] is True
@@ -741,8 +1002,8 @@ if __name__ == "__main__":
     assert age_requirement_met(11, 21, waiver_granted=True)[0] is True and age_requirement_met(11, 19, waiver_granted=True)[0] is False
     assert FSSO_SCHEDULE[26].age_limit == 30 and FSSO_SCHEDULE[26].proof_document == "Pension Certificate"
     assert FSSO_SCHEDULE[35].name == "On My Own (OMO) Level" and FSSO_SCHEDULE[35].category == "Last Destination" and FSSO_SCHEDULE[35].admin_fee_ngn == 2_000_000
-    assert FSSO_SCHEDULE[31].proof_required is True and FSSO_SCHEDULE[33].deliverable.startswith("$50K") and "1k trading balance" in FSSO_SCHEDULE[34].deliverable
-    assert FSSO_SCHEDULE[2].duration_days == 730 and FSSO_SCHEDULE[2].must_renew and not any(i.must_renew for n, i in FSSO_SCHEDULE.items() if n != 2)
+    assert FSSO_SCHEDULE[31].proof_required is True and FSSO_SCHEDULE[33].deliverable.startswith("A $50K") and "$1,000 trading balance" in FSSO_SCHEDULE[34].deliverable
+    assert FSSO_SCHEDULE[2].duration_days == 730 and FSSO_SCHEDULE[2].renewal_fee_ngn == 30000 and [n for n, i in FSSO_SCHEDULE.items() if i.must_renew] == [2, 6]
     assert check_fsso_access(2, "paid", {1, 2}, set())[0] is True and check_fsso_access(1, "paid", {1}, set())[0] is False   # FSSO2 renews, FSSO1 is once for life
     assert guarantor_eligible("spouse", 25)[0] and not guarantor_eligible("spouse", 24)[0] and not guarantor_eligible("parent", 50, 100)[0]
     assert len(REFERRING_EXECS) == 62 and REFERRING_EXECS[0] == "GMD" and REFERRING_EXECS[1] == "ED1" and REFERRING_EXECS[-1] == "CEO50"
@@ -763,17 +1024,22 @@ if __name__ == "__main__":
     assert next_digest_time(datetime(2026, 11, 4, 8, 0, tzinfo=LAGOS)).hour == 9 and next_digest_time(datetime(2026, 11, 4, 8, 0, tzinfo=LAGOS)).day == 4
     assert next_digest_time(datetime(2026, 11, 4, 9, 30, tzinfo=LAGOS)).day == 5
     w = waiver_new(555, "age_requirement_intensive_medicine", "my doctor advised the procedure now", 300, 200, c0, gmd_id=100)
-    assert pending_for_ceo([w], 300) == [w] and pending_for_ceo([w], 301) == []
+    assert pending_for_ceo([w], 300) == [w] and pending_for_ceo([w], 301) == [] and w["gmd_final"] is False
     assert waiver_decide(w, "ed", True, 200, c0)[0] is False and waiver_decide(w, "gmd", True, 100, c0)[0] is False   # strict order
     assert waiver_decide(w, "ceo", True, 999, c0)[0] is False                                                         # not this member's CEO
     ok, _, w1 = waiver_decide(w, "ceo", True, 300, c0); assert ok and w1["status"] == "pending_ed" and w1["notify_member"] is False
-    assert waiver_decide(w1, "gmd", True, 100, c0)[0] is False                                                        # the GMD waits for the ED
-    ok, _, w2 = waiver_decide(w1, "ed", True, 200, c0); assert ok and w2["status"] == "pending_gmd" and w2["notify_member"] is False
-    assert pending_for_gmd([w, w1, w2]) == [w2] and waiver_decide(w2, "gmd", True, 999, c0)[0] is False
-    ok, _, w3 = waiver_decide(w2, "gmd", True, 100, c0); assert ok and w3["status"] == "approved" and w3["notify_member"] and "approved" in waiver_notice(w3)
-    ok, _, w4 = waiver_decide(w2, "gmd", False, 100, c0); assert w4["status"] == "declined_by_gmd" and "final level" in waiver_notice(w4)
-    ok, _, w5 = waiver_decide(w, "ceo", False, 300, c0); assert w5["status"] == "declined_by_ceo" and w5["notify_member"]
-    ok, _, w6 = waiver_decide(w1, "ed", False, 200, c0); assert w6["status"] == "declined_by_ed" and "second level" in waiver_notice(w6)
+    assert waiver_decide(w1, "ed", True, 999, c0)[0] is False
+    ok, _, w2 = waiver_decide(w1, "ed", True, 200, c0); assert ok and w2["status"] == "approved" and w2["notify_member"] and "approved" in waiver_notice(w2)
+    ok, _, w3 = waiver_decide(w1, "ed", False, 200, c0); assert w3["status"] == "declined_by_ed" and "final level" in waiver_notice(w3)
+    ok, _, w4 = waiver_decide(w, "ceo", False, 300, c0); assert w4["status"] == "declined_by_ceo" and w4["notify_member"]
+    GMD_FINAL_REQUIRED.add("special_rule")                                                                            # only where explicitly required
+    wg = waiver_new(555, "special_rule", "an explicit GMD-final rule", 300, 200, c0, gmd_id=100)
+    ok, _, wg1 = waiver_decide(wg, "ceo", True, 300, c0); ok, _, wg2 = waiver_decide(wg1, "ed", True, 200, c0)
+    assert wg2["status"] == "pending_gmd" and wg2["notify_member"] is False and pending_for_gmd([wg2]) == [wg2]
+    assert waiver_decide(wg2, "gmd", True, 999, c0)[0] is False
+    ok, _, wg3 = waiver_decide(wg2, "gmd", True, 100, c0); assert wg3["status"] == "approved" and wg3["notify_member"]
+    ok, _, wg4 = waiver_decide(wg2, "gmd", False, 100, c0); assert wg4["status"] == "declined_by_gmd"
+    GMD_FINAL_REQUIRED.discard("special_rule")
     assert next_gmd_digest_time(datetime(2026, 11, 4, 10, 30, tzinfo=LAGOS)).hour == 11 and next_gmd_digest_time(datetime(2026, 11, 4, 11, 30, tzinfo=LAGOS)).day == 5
     assert pending_for_ed([w1], 200) == [w1] and pending_for_ed([w1], 201) == [] and pending_for_ed([w], 200) == []
     t = special_activation(555, 33, c0); assert t["status"] == "activated" and t["deliver_by"] == c0 + timedelta(days=7) and AUTO_DEDUCTION_ALLOWED is False
@@ -802,14 +1068,36 @@ if __name__ == "__main__":
     assert check_funding_amount(100, 150, 400)[0] is False     # below the designated minimum
     assert check_funding_amount(150, 250, 400)[0] is False     # minimum itself above the cap
     assert check_fsso_access(2, "paid", set(), set())[0] is False
-    assert check_fsso_access(3, "paid", {1, 2}, {5, 6, 7})[0] is False
+    assert check_fsso_access(3, "paid", {1, 2}, {5, 6, 7})[0] is True and check_fsso_access(3, "paid", {1, 2}, {5, 6, 7, 8})[0] is False
     assert check_fsso_access(3, "vip", {1, 2}, {5, 6})[0] is True
-    assert check_fsso_access(3, "vip", {1, 2}, {5, 6, 7, 8})[0] is False
+    assert check_fsso_access(3, "vip", {1, 2}, {5, 6, 7, 8})[0] is True and check_fsso_access(3, "vip", {1, 2}, {5, 6, 7, 8, 9})[0] is False
     assert check_fsso_access(3, "lead", set(), set())[0] is False
     assert check_fsso_access(1, "lead", set(), set())[0] is True
-    assert [(t.max_simultaneous, t.max_guarantees) for t in (TIERS["paid"], TIERS["vip"], TIERS["resident"], TIERS["citizen"])] == [(3, 4), (4, 6), (5, 8), (6, 10)]
+    assert [(t.max_simultaneous, t.max_guarantees) for t in (TIERS["paid"], TIERS["vip"], TIERS["resident"], TIERS["citizen"])] == [(4, 4), (5, 6), (6, 8), (7, 10)]
     assert check_fsso_access(1, "paid", set(), set())[0] is True   # Paid keeps running FSSO1 until the first WIN
     assert check_fsso_access(1, "paid", {1}, set())[0] is False    # closed once completed
+    assert COMPULSORY == (1, 2, 6)
+    e0 = datetime(2026, 1, 1, tzinfo=LAGOS)
+    assert occupies_slot(3, None, e0) and occupies_slot(3, e0, e0 + timedelta(days=100)) is True         # FSSO3: 90 days + 14-day pause = 104 days
+    assert occupies_slot(3, e0, e0 + timedelta(days=103)) is True and occupies_slot(3, e0, e0 + timedelta(days=104)) is False
+    assert occupies_slot(7, e0, e0 + timedelta(days=1000)) is True                                        # FSSO7 has a 4-year duration
+    assert occupies_slot(24, e0, e0 + timedelta(days=1)) is False                                         # a lifetime FSSO holds a slot only while activated
+    assert age_evidence_ok(26, "pension_certificate", date(2026, 11, 20))[0] and not age_evidence_ok(4, "pension_certificate", date(2026, 11, 20))[0]
+    assert next_broker({}) == "Exness" and FSSO_SCHEDULE[34].deliverable.endswith("profitable monthly returns") and "profitable traders" in FSSO_SCHEDULE[33].deliverable
+    assert check_fsso_access(6, "paid", set(), set())[0] is False and check_fsso_access(6, "paid", {1}, set())[0] is True
+    assert check_fsso_access(6, "paid", {1}, {2})[0] is True and check_fsso_access(2, "paid", {1}, {6})[0] is True       # FSSO2 and FSSO6 may run together
+    assert check_fsso_access(2, "paid", set(), set())[0] is False and check_fsso_access(2, "paid", {1}, {1})[0] is False  # never with FSSO1
+    assert check_fsso_access(6, "paid", {1}, {2, 3, 4, 5})[0] is False and check_fsso_access(6, "paid", {1}, {2, 3, 4})[0] is True   # 4 at once for a Paid member
+    assert check_fsso_access(6, "paid", {1}, {1, 2, 3, 4})[0] is False and check_fsso_access(6, "citizen", {1}, {2, 3, 4, 5, 7, 8})[0] is True
+    assert check_fsso_access(3, "paid", {1}, set())[0] is False                                                        # others need FSSO2 completed
+    assert age_evidence_required(4) and not age_evidence_required(3)
+    d0 = date(2026, 11, 20)
+    assert age_evidence_ok(3, None, d0)[0] and not age_evidence_ok(4, None, d0)[0] and age_evidence_ok(4, "birth_certificate", d0)[0]
+    assert age_evidence_ok(4, "sworn_affidavit", d0, date(2026, 5, 20))[0] is True and age_evidence_ok(4, "sworn_affidavit", d0, date(2026, 5, 21))[0] is False
+    assert not age_evidence_ok(4, "sworn_affidavit", d0)[0] and not age_evidence_ok(4, "selfie", d0)[0]
+    assert age_on(date(2000, 11, 21), date(2026, 11, 20)) == 25 and age_on(date(2000, 11, 20), date(2026, 11, 20)) == 26
+    bad, until = guarantor_age_discrepancy(35, date(1990, 6, 1), date(2026, 1, 1), c0); assert bad is False and until is None
+    bad, until = guarantor_age_discrepancy(40, date(1990, 6, 1), date(2026, 1, 1), c0); assert bad and until.date() == date(2027, 11, 4)
     assert cycle_allowed(5, 3) and not cycle_allowed(5, 4) and cycle_allowed(1, 9)
     assert lifetime_summary([100, 300])["investment_ceiling"] == Decimal("200.00")
     assert "50%" in new_fsso_report_text(lifetime_summary([100, 300]))
