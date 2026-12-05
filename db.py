@@ -67,6 +67,16 @@ SCHEMA = [
         at TIMESTAMPTZ NOT NULL DEFAULT now(),
         PRIMARY KEY (telegram_id, week_start)
     )""",
+    """CREATE TABLE IF NOT EXISTS ledger (
+        id BIGSERIAL PRIMARY KEY,
+        telegram_id BIGINT NOT NULL,
+        kind TEXT NOT NULL,
+        amount_usd NUMERIC(14,2) NOT NULL,
+        fsso_no INT,
+        ref TEXT,
+        at TIMESTAMPTZ NOT NULL DEFAULT now()
+    )""",
+    "CREATE INDEX IF NOT EXISTS ledger_member_idx ON ledger (telegram_id, at)",
     """CREATE TABLE IF NOT EXISTS anthem_runs (
         telegram_id BIGINT PRIMARY KEY,
         lang TEXT,
@@ -103,6 +113,16 @@ class MemoryBackend:
 
     async def is_member(self, tid):
         return tid in self.members
+
+    async def member_ids(self):
+        return [tid for tid, m in self.members.items() if m.get("anthem_done")]
+
+    async def ledger_add(self, tid, kind, amount, fsso_no, ref, at):
+        self.ledger = getattr(self, "ledger", [])
+        self.ledger.append({"telegram_id": tid, "kind": kind, "amount_usd": amount, "fsso": fsso_no, "ref": ref, "at": at})
+
+    async def ledger_entries(self, tid):
+        return [dict(e) for e in getattr(self, "ledger", []) if e["telegram_id"] == tid]
 
     async def save_run(self, tid, lang, ends_at, control_msg):
         self.runs = getattr(self, "runs", {})
@@ -218,6 +238,24 @@ class PgBackend:
     async def is_member(self, tid):
         async def f(con):
             return bool(await con.fetchval("SELECT 1 FROM members WHERE telegram_id = $1", tid))
+        return await self._run(f)
+
+    async def member_ids(self):
+        async def f(con):
+            rows = await con.fetch("SELECT telegram_id FROM members WHERE anthem_completed_at IS NOT NULL")
+            return [int(r["telegram_id"]) for r in rows]
+        return await self._run(f)
+
+    async def ledger_add(self, tid, kind, amount, fsso_no, ref, at):
+        async def f(con):
+            await con.execute("INSERT INTO ledger (telegram_id, kind, amount_usd, fsso_no, ref, at) VALUES ($1, $2, $3, $4, $5, $6)",
+                              tid, kind, amount, fsso_no, ref, at)
+        await self._run(f)
+
+    async def ledger_entries(self, tid):
+        async def f(con):
+            rows = await con.fetch("SELECT kind, amount_usd, fsso_no, ref, at FROM ledger WHERE telegram_id = $1 ORDER BY at, id", tid)
+            return [{"kind": r["kind"], "amount_usd": r["amount_usd"], "fsso": r["fsso_no"], "ref": r["ref"], "at": r["at"]} for r in rows]
         return await self._run(f)
 
     async def save_run(self, tid, lang, ends_at, control_msg):
@@ -404,6 +442,23 @@ async def active_overrides(target_id: int, rule_key: str | None = None) -> list:
 
 async def revoke_override(override_id: int, by: int) -> bool:
     return await _backend.revoke_override(override_id, by)
+
+
+async def member_ids() -> list:
+    """Every Telegram ID that has completed the Anthem, that is, every member of the RDS."""
+    return await _backend.member_ids()
+
+
+async def ledger_add(tid: int, kind: str, amount, fsso_no=None, ref=None, at=None) -> None:
+    """Record one movement of gifted cash (gift_credit, deployed or returned)."""
+    from datetime import datetime, timezone
+    if kind not in ("gift_credit", "deployed", "returned") or float(amount) <= 0:
+        raise ValueError("A ledger entry needs a known kind and a positive amount.")
+    await _backend.ledger_add(tid, kind, amount, fsso_no, ref, at or datetime.now(timezone.utc))
+
+
+async def ledger_entries(tid: int) -> list:
+    return await _backend.ledger_entries(tid)
 
 
 async def save_run(tid: int, lang, ends_at, control_msg) -> None:

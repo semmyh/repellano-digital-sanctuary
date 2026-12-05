@@ -18,6 +18,7 @@ from datetime import datetime, timedelta, timezone
 
 import checkin
 import db
+import rops
 import portal
 import terms
 from rules_engine import LAGOS
@@ -31,6 +32,7 @@ BOT_TOKEN = os.getenv("BOT_TOKEN", "").strip()
 CHANNEL_ID = os.getenv("CHANNEL_ID", "@RDSTracks")
 # The RDS Bubbling Community group (numeric chat id, set on Render as COMMUNITY_CHAT_ID). The bot must be a member.
 COMMUNITY_CHAT_ID = os.getenv("COMMUNITY_CHAT_ID", "").strip()
+COMMUNITY_INVITE_LINK = os.getenv("COMMUNITY_INVITE_LINK", "").strip()   # the link members are sent if they are not in the community
 # Telegram IDs allowed to use /resetme for testing (comma separated, set on Render as ADMIN_IDS)
 ADMIN_IDS = {int(x) for x in os.getenv("ADMIN_IDS", "").replace(" ", "").split(",") if x.lstrip("-").isdigit()}
 
@@ -320,6 +322,16 @@ async def cmd_myid(message: Message) -> None:
     await message.answer(f"Your Telegram ID: {message.from_user.id}", parse_mode=None)
 
 
+@dp.message(Command("upgraded"))
+async def cmd_upgraded(message: Message) -> None:
+    """The all-clear for ROPS: the founder says the server upgrade is done (optionally with the new memory in MB)."""
+    if message.from_user.id not in ADMIN_IDS:
+        return
+    parts = (message.text or "").split()
+    new_limit = float(parts[1]) if len(parts) > 1 and parts[1].replace(".", "", 1).isdigit() else None
+    await message.answer(rops.STATE.confirm(new_limit), parse_mode=None)
+
+
 @dp.message(Command("resetme"))
 async def cmd_resetme(message: Message) -> None:
     """Testing helper: wipes the tester's saved progress and restarts the whole flow."""
@@ -579,9 +591,11 @@ async def main():
     await db.init()
     jobs = [start_web_server(), start_bot_polling()]
     if COMMUNITY_CHAT_ID.lstrip("-").isdigit():
-        jobs.append(checkin.run(bot, int(COMMUNITY_CHAT_ID)))
+        jobs.append(checkin.run(bot, int(COMMUNITY_CHAT_ID), ADMIN_IDS, COMMUNITY_INVITE_LINK))
     else:
         log.info("COMMUNITY_CHAT_ID not set: the weekly check-in is switched off.")
+    if ADMIN_IDS:
+        jobs.append(rops.run(bot, ADMIN_IDS, lambda: len(USER_SESSIONS)))
     await asyncio.gather(*jobs)
 
 
