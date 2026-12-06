@@ -812,6 +812,37 @@ def new_baby_fund_check(sex: str, age: int, previous_births: list[date], new_bir
     return True, "OK"
 
 
+# --- THE LIFETIME GIFTED-CASH LEDGER ---
+# Every movement of gifted cash is one ledger entry: {"kind", "amount_usd", "at", "fsso", "ref"}.
+#   gift_credit : cash gifted to the member and settled to them (their profit share, Net Balance, tranches)
+#   deployed    : cash the member moved from their gifted cash into a linked account as an FSSO's minimum balance
+#   returned    : a linked-account minimum that came back to the member at settlement
+LEDGER_KINDS = ("gift_credit", "deployed", "returned")
+
+
+def _ledger_sum(entries, kind: str, as_of: datetime | None) -> Decimal:
+    total = Decimal("0")
+    for e in entries:
+        if e["kind"] == kind and (as_of is None or e["at"] <= as_of):
+            total += Decimal(str(e["amount_usd"]))
+    return _money(total)
+
+
+def lifetime_gift_total(entries, as_of: datetime | None = None) -> Decimal:
+    """The member's lifetime gifted loan/cash at any point in time: everything gifted to them up to that moment.
+    This total only grows. It is what the 200% upgrade rule and the special-class 200% rule look at."""
+    return _ledger_sum(entries, "gift_credit", as_of)
+
+
+def net_deployed(entries, as_of: datetime | None = None) -> Decimal:
+    return _money(_ledger_sum(entries, "deployed", as_of) - _ledger_sum(entries, "returned", as_of))
+
+
+def remaining_gift(entries, as_of: datetime | None = None) -> Decimal:
+    """What is left to deploy: the lifetime total minus what is currently deployed. The 50% capital ceiling is taken from this."""
+    return _money(lifetime_gift_total(entries, as_of) - net_deployed(entries, as_of))
+
+
 # --- SPECIAL CLASS (FSSO33 to FSSO35), GUARANTORS, REFERRING EXECS, WEEKLY CHECK-IN, ED SCHEDULE ---
 SPECIAL_CLASS = (33, 34, 35)         # a qualifying member may take only ONE of the three
 SPECIAL_DELIVERY_DAYS = 7            # the special-requests team delivers within 7 days of payment
@@ -983,6 +1014,15 @@ if __name__ == "__main__":
     assert notification_times(r0) == [r0, r0 + timedelta(minutes=15), r0 + timedelta(minutes=30)] and notification_times(r0, r0 + timedelta(minutes=5)) == [r0]
     assert resubmission_next(0) == (1, "resubmit") and resubmission_next(1) == (2, "hard_reject")
     assert disqualified_until(7, r0) == r0 + timedelta(days=180) and disqualified_until(3, r0) is None and "under 25" in DISQUALIFICATION_REASONS[6]
+    L0 = datetime(2026, 1, 1, tzinfo=LAGOS)
+    led = [{"kind": "gift_credit", "amount_usd": 150, "at": L0, "fsso": 1, "ref": "a"},
+           {"kind": "gift_credit", "amount_usd": 350, "at": L0 + timedelta(days=30), "fsso": 2, "ref": "b"},
+           {"kind": "deployed", "amount_usd": 250, "at": L0 + timedelta(days=31), "fsso": 3, "ref": "c"},
+           {"kind": "returned", "amount_usd": 250, "at": L0 + timedelta(days=60), "fsso": 3, "ref": "d"},
+           {"kind": "gift_credit", "amount_usd": "100.50", "at": L0 + timedelta(days=60), "fsso": 3, "ref": "e"}]
+    assert lifetime_gift_total(led) == Decimal("600.50") and lifetime_gift_total(led, L0 + timedelta(days=5)) == Decimal("150.00")
+    assert remaining_gift(led, L0 + timedelta(days=31)) == Decimal("250.00") and net_deployed(led, L0 + timedelta(days=45)) == Decimal("250.00")
+    assert remaining_gift(led) == Decimal("600.50") and lifetime_gift_total([]) == Decimal("0.00")
     assert not guarantee_limit_reached("non_member", 0) and guarantee_limit_reached("non_member", 1) and not guarantee_limit_reached("vip", 5) and guarantee_limit_reached("vip", 6)
     assert split_income(1000, "ed") == {"ed": Decimal("375.00"), "gmd": Decimal("625.00")} and split_income(1000, "ceo") == {"ceo": Decimal("325.00"), "gmd": Decimal("675.00")}
     sp = split_income("33.33", "ceo"); assert sum(sp.values()) == Decimal("33.33") and sp["ceo"] == Decimal("10.83")

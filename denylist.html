@@ -1,0 +1,148 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#05201b">
+<script>
+(function () {
+  function post(type, data) {
+    try {
+      if (window.TelegramWebviewProxy && window.TelegramWebviewProxy.postEvent) { window.TelegramWebviewProxy.postEvent(type, JSON.stringify(data || {})); }
+      else if (window.external && "notify" in window.external) { window.external.notify(JSON.stringify({ eventType: type, eventData: data || {} })); }
+      else if (window.parent && window.parent !== window) { window.parent.postMessage(JSON.stringify({ eventType: type, eventData: data || {} }), "*"); }
+    } catch (e) {}
+  }
+  post("web_app_ready"); post("web_app_expand");
+})();
+</script>
+<title>Admission Denylist</title>
+<script async src="https://telegram.org/js/telegram-web-app.js"></script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600&family=Fraunces:opsz,wght@9..144,500;9..144,650&display=swap" onload="this.onload=null;this.rel='stylesheet'">
+<style>
+  :root { --night: #05201b; --moss: #0b3a2f; --moss-line: #1b5b4a; --ivory: #f3eee1; --sage: #a9c2b6; --amber: #f5b94a; --red: #ff9d8a;
+    --serif: "Fraunces", Georgia, serif; --sans: "Figtree", system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif;
+    --safe-top: max(env(safe-area-inset-top, 0px), var(--tg-content-safe-area-inset-top, 0px)); --safe-bottom: max(env(safe-area-inset-bottom, 0px), var(--tg-safe-area-inset-bottom, 0px)); }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; min-height: 100%; background: var(--night); color: var(--ivory); }
+  body { font: 400 16px/1.55 var(--sans); background: radial-gradient(120% 60% at 50% -10%, #0f4a3a 0%, rgba(15,74,58,0) 60%), var(--night); }
+  button, input, textarea { font: inherit; color: inherit; }
+  [hidden] { display: none !important; }
+  main { max-width: 600px; margin: 0 auto; padding: calc(var(--safe-top) + 18px) 20px calc(var(--safe-bottom) + 40px); }
+  h1 { margin: 0 0 6px; font: 650 27px/1.15 var(--serif); }
+  h2 { margin: 28px 0 10px; font: 650 19px/1.25 var(--serif); color: var(--amber); }
+  p { margin: 0 0 12px; } .muted { color: var(--sage); font-size: 14.5px; }
+  label { display: block; margin: 14px 0 5px; font-weight: 600; }
+  input, textarea { width: 100%; padding: 12px 14px; background: var(--moss); border: 1px solid var(--moss-line); border-radius: 12px; }
+  input:focus, textarea:focus { outline: 2px solid var(--amber); outline-offset: 2px; }
+  .row { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+  .btn { width: 100%; margin-top: 18px; padding: 14px; border: 0; border-radius: 13px; background: var(--amber); color: #2b1c00; font-weight: 650; font-size: 16.5px; cursor: pointer; }
+  .btn.small { width: auto; margin: 10px 0 0; padding: 9px 16px; font-size: 14.5px; background: none; border: 1px solid var(--red); color: var(--red); }
+  .btn:disabled { opacity: .5; }
+  .msg { min-height: 22px; margin-top: 10px; font-size: 15px; } .msg.err { color: var(--red); } .msg.ok { color: #9fe0b5; }
+  .card { margin: 0 0 10px; padding: 13px 15px; background: var(--moss); border: 1px solid var(--moss-line); border-radius: 14px; }
+  .card.off { opacity: .6; } .card b { font-weight: 600; } .card small { display: block; color: var(--sage); }
+  .badge { float: right; font-size: 12.5px; padding: 2px 9px; border-radius: 99px; border: 1px solid var(--amber); color: var(--amber); }
+  .badge.off { border-color: var(--sage); color: var(--sage); }
+  .modal { position: fixed; inset: 0; display: grid; place-items: center; padding: 20px; background: rgba(2,12,10,.8); z-index: 20; }
+  .modal > div { width: 100%; max-width: 440px; padding: 20px; background: #082d25; border: 1px solid var(--amber); border-radius: 16px; }
+  .modal .two { display: flex; gap: 10px; } .modal .two .btn { margin-top: 14px; }
+  .btn.ghost { background: none; color: var(--ivory); border: 1px solid var(--moss-line); }
+</style>
+</head>
+<body>
+<main id="m"><p class="muted">Loading…</p></main>
+<div class="modal" id="modal" hidden><div id="modalbox"></div></div>
+<script>
+(function () {
+  "use strict";
+  var tg = window.Telegram && window.Telegram.WebApp;
+  try { if (tg) { tg.ready(); tg.expand(); } } catch (e) {}
+  var m = document.getElementById("m"), modal = document.getElementById("modal"), box = document.getElementById("modalbox");
+
+  function getInitData() {
+    var d = window.Telegram && window.Telegram.WebApp && window.Telegram.WebApp.initData;
+    if (d) { return d; }
+    try { return new URLSearchParams(window.location.hash.slice(1)).get("tgWebAppData") || ""; } catch (e) { return ""; }
+  }
+  function api(path, body) {
+    var opts = { headers: { "X-Telegram-Init-Data": getInitData() } };
+    if (body) { opts.method = "POST"; opts.headers["Content-Type"] = "application/json"; opts.body = JSON.stringify(body); }
+    return fetch(path, opts).then(function (r) { return r.json().catch(function () { return {}; }).then(function (d) { return { status: r.status, data: d }; }); });
+  }
+  function esc(s) { return String(s == null ? "" : s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;"); }
+  function $(id) { return document.getElementById(id); }
+
+  function line(r) {
+    var p = [];
+    if (r.username) { p.push("Username: @" + esc(r.username)); }
+    if (r.telegram_id) { p.push("Telegram ID: " + esc(r.telegram_id)); }
+    if (r.first_name) { p.push("Name: " + esc(r.first_name) + " " + esc(r.surname)); }
+    return p.join("<br>");
+  }
+  function card(r) {
+    var tail = r.active
+      ? '<button class="btn small" data-id="' + r.id + '">Invalidate</button>'
+      : "<small>Invalidated " + esc(r.invalidated_at) + ": " + esc(r.invalidation_reason) + "</small>";
+    return '<div class="card' + (r.active ? "" : " off") + '"><span class="badge' + (r.active ? "" : " off") + '">' + (r.active ? "Active" : "Invalidated") + "</span><b>Rule " + r.id + "</b><br>" +
+      line(r) + "<small>Locked in " + esc(r.created_at) + " · people stopped: " + r.stopped + (r.note ? " · Note: " + esc(r.note) : "") + "</small>" + tail + "</div>";
+  }
+  function render(rules) {
+    var active = rules.filter(function (r) { return r.active; }), past = rules.filter(function (r) { return !r.active; });
+    m.innerHTML = '<h1>Admission Denylist</h1><p class="muted">Anyone who matches any one identifier of an active rule is not admitted at Lead Profiling. They are told only "Admission Not Available".</p>' +
+      "<h2>Add a rule</h2>" +
+      '<label for="un">Telegram username</label><input id="un" placeholder="@username" autocapitalize="none" autocomplete="off" spellcheck="false">' +
+      '<label for="id">Telegram ID</label><input id="id" inputmode="numeric" placeholder="e.g. 123456789" autocomplete="off">' +
+      '<div class="row"><div><label for="fn">First name</label><input id="fn" autocomplete="off"></div><div><label for="sn">Surname</label><input id="sn" autocomplete="off"></div></div>' +
+      '<label for="nt">Private note (optional)</label><input id="nt" placeholder="Only you can see this" maxlength="500" autocomplete="off">' +
+      '<button class="btn" id="add">Lock in this rule</button><div class="msg" id="addmsg" role="alert"></div>' +
+      "<h2>Active rules (" + active.length + ")</h2>" + (active.map(card).join("") || '<p class="muted">None yet.</p>') +
+      (past.length ? "<h2>Invalidated rules (" + past.length + ")</h2>" + past.map(card).join("") : "");
+    $("add").onclick = add;
+    Array.prototype.forEach.call(m.querySelectorAll("button[data-id]"), function (b) { b.onclick = function () { invalidate(parseInt(b.getAttribute("data-id"), 10)); }; });
+  }
+  function load() {
+    api("/api/denylist").then(function (r) {
+      if (r.status === 401) { m.innerHTML = "<h1>Open this inside Telegram</h1><p>Please open this page from the GMD button in your chat with the Repellano bot.</p>"; return; }
+      if (r.status === 403) { m.innerHTML = "<h1>For the GMD only</h1><p>This page is not available to you.</p>"; return; }
+      render(r.data.rules || []);
+    }).catch(function () { m.innerHTML = "<h1>Connection problem</h1><p>Please check your connection and try again.</p>"; });
+  }
+  function ask(html, onYes, yesLabel) {
+    box.innerHTML = html + '<div class="two"><button class="btn ghost" id="no">Cancel</button><button class="btn" id="yes">' + yesLabel + "</button></div>";
+    modal.hidden = false; $("no").onclick = function () { modal.hidden = true; };
+    $("yes").onclick = function () { onYes(); };
+  }
+  function add() {
+    var body = { username: $("un").value, telegram_id: $("id").value, first_name: $("fn").value, surname: $("sn").value, note: $("nt").value }, msg = $("addmsg");
+    msg.className = "msg"; msg.textContent = "";
+    if (!(body.username.trim() || body.telegram_id.trim() || body.first_name.trim() || body.surname.trim())) { msg.className = "msg err"; msg.textContent = "Fill in at least one identifier."; return; }
+    ask("<h2 style='margin-top:0'>Lock in this rule?</h2><p>Once locked in, it cannot be edited. The RDS will act on it until you invalidate it.</p>", function () {
+      $("yes").disabled = true;
+      api("/api/denylist/add", body).then(function (r) {
+        modal.hidden = true;
+        if (r.status !== 200) { msg.className = "msg err"; msg.textContent = r.data.error || "Something went wrong."; return; }
+        load();
+      }).catch(function () { modal.hidden = true; msg.className = "msg err"; msg.textContent = "Connection problem. Please try again."; });
+    }, "Lock in");
+  }
+  function invalidate(id) {
+    ask("<h2 style='margin-top:0'>Invalidate rule " + id + "?</h2><p>The RDS will stop acting on it. It stays in the history.</p><label for='why'>Reason (at least 15 characters)</label><textarea id='why' rows='3'></textarea><div class='msg err' id='whymsg'></div>", function () {
+      var why = $("why").value.trim();
+      if (why.length < 15) { $("whymsg").textContent = "Please give a reason of at least 15 characters."; return; }
+      $("yes").disabled = true;
+      api("/api/denylist/invalidate", { id: id, reason: why }).then(function (r) {
+        if (r.status !== 200) { $("yes").disabled = false; $("whymsg").textContent = r.data.error || "Something went wrong."; return; }
+        modal.hidden = true; load();
+      });
+    }, "Invalidate");
+  }
+  var started = false;
+  function go() { if (started) { return; } started = true; load(); }
+  if (getInitData()) { go(); } else { setTimeout(go, 700); }
+})();
+</script>
+</body>
+</html>

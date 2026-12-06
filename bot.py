@@ -21,6 +21,7 @@ import db
 import rops
 import portal
 import terms
+import terms_web
 from rules_engine import LAGOS
 
 # --- LOGGING SETUP ---
@@ -562,6 +563,19 @@ async def portal_completed(user_id: int) -> None:
 portal.on_complete = portal_completed
 
 
+async def terms_signed(user_id: int, record: dict) -> None:
+    """Runs once when a member signs the Terms and Conditions: receipt, copy, and the move to Lead Profiling."""
+    session = USER_SESSIONS.get(user_id)
+    if session is None:
+        session = new_session()
+        USER_SESSIONS[user_id] = session
+    await terms.finish(bot, user_id, session, record)
+    log.info("Terms signed by user %s (version %s)", user_id, record["version"])
+
+
+terms.on_signed = terms_signed
+
+
 # --- WEB FRAMEWORK STATUS PORTS ---
 async def health_handler(request):
     return web.Response(text="Server Online.")
@@ -573,6 +587,11 @@ async def start_web_server():
     app.router.add_get("/portal", portal.portal_page)
     app.router.add_get("/api/progress", portal.api_get_progress)
     app.router.add_post("/api/progress/read", portal.api_mark_read)
+    app.router.add_get("/terms", terms_web.page)
+    app.router.add_get("/api/terms/state", terms_web.api_state)
+    app.router.add_get("/api/terms/block/{n}", terms_web.api_block)
+    app.router.add_post("/api/terms/read", terms_web.api_read)
+    app.router.add_post("/api/terms/sign", terms_web.api_sign)
     runner = web.AppRunner(app)
     await runner.setup()
     port = int(os.getenv("PORT", "10000"))

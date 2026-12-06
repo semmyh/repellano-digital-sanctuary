@@ -1,0 +1,264 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#05201b">
+<script>
+/* Tell Telegram the page is up straight away so its grey loading panel disappears at once. */
+(function () {
+  function post(type, data) {
+    try {
+      if (window.TelegramWebviewProxy && window.TelegramWebviewProxy.postEvent) { window.TelegramWebviewProxy.postEvent(type, JSON.stringify(data || {})); }
+      else if (window.external && "notify" in window.external) { window.external.notify(JSON.stringify({ eventType: type, eventData: data || {} })); }
+      else if (window.parent && window.parent !== window) { window.parent.postMessage(JSON.stringify({ eventType: type, eventData: data || {} }), "*"); }
+    } catch (e) {}
+  }
+  post("web_app_ready"); post("web_app_expand");
+})();
+</script>
+<title>Repellano Terms and Conditions</title>
+<script async src="https://telegram.org/js/telegram-web-app.js"></script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600&family=Fraunces:opsz,wght@9..144,500;9..144,650&display=swap" onload="this.onload=null;this.rel='stylesheet'">
+<style>
+  :root {
+    --night: #05201b; --moss: #0b3a2f; --moss-line: #1b5b4a; --ivory: #f3eee1; --sage: #a9c2b6; --amber: #f5b94a; --amber-deep: #c88a1f;
+    --serif: "Fraunces", Georgia, "Times New Roman", serif;
+    --sans: "Figtree", system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif;
+    --safe-top: max(env(safe-area-inset-top, 0px), var(--tg-content-safe-area-inset-top, 0px));
+    --safe-bottom: max(env(safe-area-inset-bottom, 0px), var(--tg-safe-area-inset-bottom, 0px));
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; min-height: 100%; background: var(--night); color: var(--ivory); }
+  body { font: 400 16.5px/1.65 var(--sans); background: radial-gradient(120% 60% at 50% -10%, #0f4a3a 0%, rgba(15,74,58,0) 60%), var(--night); overflow-x: hidden; }
+  button, input { font: inherit; color: inherit; }
+  button { cursor: pointer; }
+  [hidden] { display: none !important; }
+  #app { min-height: 100vh; max-width: 600px; margin: 0 auto; display: flex; flex-direction: column; }
+  .top { position: sticky; top: 0; z-index: 10; padding: calc(var(--safe-top) + 14px) 20px 10px; background: linear-gradient(var(--night) 75%, rgba(5,32,27,0)); text-align: center; }
+  .brand { font: 650 15px/1 var(--serif); letter-spacing: .16em; color: var(--sage); }
+  .bar { height: 3px; margin: 10px auto 0; max-width: 220px; background: var(--moss-line); border-radius: 3px; overflow: hidden; }
+  .bar i { display: block; height: 100%; width: 0; background: var(--amber); transition: width .5s; }
+  main { flex: 1; padding: 6px 22px 150px; }
+  .sec { animation: enter .4s ease both; }
+  @keyframes enter { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+  .arch { width: 96px; height: 120px; margin: 6px 0 20px; border: 1.5px solid var(--amber); border-radius: 48px 48px 6px 6px; display: grid; place-items: center;
+    background: radial-gradient(90% 70% at 50% 100%, rgba(245,185,74,.38), rgba(245,185,74,0) 70%); font: 500 40px/1 var(--serif); }
+  h1 { margin: 0 0 12px; font: 650 29px/1.15 var(--serif); }
+  h2 { margin: 28px 0 8px; font: 650 20px/1.25 var(--serif); color: var(--amber); }
+  p { margin: 0 0 12px; max-width: 64ch; }
+  .muted { color: var(--sage); }
+  .banner { margin: 0 0 18px; padding: 10px 14px; border: 1px solid var(--amber-deep); border-radius: 10px; background: rgba(245,185,74,.1); font-size: 14.5px; }
+  .note { margin: 18px 0 0; padding: 12px 15px; border-left: 3px solid var(--amber); background: rgba(245,185,74,.08); border-radius: 0 10px 10px 0; }
+  .item { display: flex; gap: 14px; align-items: flex-start; width: 100%; margin: 0 0 10px; padding: 14px 16px; text-align: left; background: var(--moss);
+    border: 1px solid var(--moss-line); border-radius: 14px; }
+  .item.open { border-color: var(--amber); }
+  .item.locked { opacity: .55; }
+  .item.shake { animation: shake .35s; }
+  @keyframes shake { 25% { transform: translateX(-4px); } 75% { transform: translateX(4px); } }
+  .item .ico { font-size: 20px; line-height: 1.4; }
+  .item b { display: block; font-weight: 600; }
+  .item small { display: block; color: var(--sage); font-size: 13.5px; line-height: 1.4; margin-top: 2px; }
+  .clause p { margin: 0 0 9px; }
+  .end { margin: 26px 0 0; text-align: center; color: var(--sage); font-size: 14px; }
+  label.field { display: block; margin: 16px 0 6px; font-weight: 600; }
+  input[type=text], input[type=email] { width: 100%; padding: 13px 14px; background: var(--moss); border: 1px solid var(--moss-line); border-radius: 12px; color: var(--ivory);
+    font-size: 16px; letter-spacing: .02em; text-transform: uppercase; }
+  input:focus { outline: 2px solid var(--amber); outline-offset: 2px; }
+  .agree { display: flex; gap: 12px; margin: 22px 0 6px; align-items: flex-start; }
+  .agree input { width: 22px; height: 22px; margin-top: 3px; accent-color: var(--amber); flex: none; }
+  .err { min-height: 22px; margin: 10px 0 0; color: #ff9d8a; font-size: 15px; }
+  .cta-bar { position: fixed; left: 0; right: 0; bottom: 0; padding: 14px 22px calc(var(--safe-bottom) + 16px); background: linear-gradient(rgba(5,32,27,0), var(--night) 38%); }
+  .cta-bar .inner { max-width: 556px; margin: 0 auto; }
+  .cta { width: 100%; padding: 15px 18px; border: 0; border-radius: 14px; background: var(--amber); color: #2b1c00; font-weight: 650; font-size: 17px; }
+  .cta:disabled { background: var(--moss-line); color: var(--sage); cursor: not-allowed; }
+  .link { display: block; width: 100%; margin-top: 10px; background: none; border: 0; color: var(--sage); font-size: 15px; text-decoration: underline; padding: 6px; }
+  .spinner { margin: 60px auto; width: 34px; height: 34px; border: 3px solid var(--moss-line); border-top-color: var(--amber); border-radius: 50%; animation: spin .9s linear infinite; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+</style>
+</head>
+<body>
+<div id="app">
+  <div class="top"><div class="brand">REPELLANO</div><div class="bar"><i id="barfill"></i></div></div>
+  <main id="stage"><div class="spinner" aria-label="Loading"></div></main>
+  <div class="cta-bar" id="ctabar" hidden><div class="inner"><button class="cta" id="cta"></button><button class="link" id="link" hidden></button></div></div>
+</div>
+<script>
+(function () {
+  "use strict";
+  var tg = window.Telegram && window.Telegram.WebApp;
+  try { if (tg) { tg.ready(); tg.expand(); } } catch (e) {}
+
+  var el = { stage: document.getElementById("stage"), cta: document.getElementById("cta"), bar: document.getElementById("ctabar"),
+             link: document.getElementById("link"), fill: document.getElementById("barfill") };
+  var S = { state: null, view: "loading", opened: 0, busy: false };
+  var cache = {};                       // block number -> the block text the server released for this member
+
+  function getInitData() {
+    var d = window.Telegram && window.Telegram.WebApp && window.Telegram.WebApp.initData;
+    if (d) { return d; }
+    try { return new URLSearchParams(window.location.hash.slice(1)).get("tgWebAppData") || ""; } catch (e) { return ""; }
+  }
+  function api(path, opts) {
+    opts = opts || {};
+    opts.headers = Object.assign({ "X-Telegram-Init-Data": getInitData() }, opts.headers || {});
+    var ctrl = window.AbortController ? new AbortController() : null, timer = null;
+    if (ctrl) { opts.signal = ctrl.signal; timer = setTimeout(function () { ctrl.abort(); }, 12000); }
+    return fetch(path, opts).then(function (r) {
+      if (timer) { clearTimeout(timer); }
+      return r.json().catch(function () { return {}; }).then(function (data) { return { status: r.status, data: data }; });
+    });
+  }
+  function post(path, body) {
+    return api(path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+  }
+  function esc(s) { return String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;"); }
+  function fmt(s) { return esc(s).replace(/\*\*(.+?)\*\*/g, "<b>$1</b>"); }
+  function haptic(t) { try { if (tg && tg.HapticFeedback) { tg.HapticFeedback.notificationOccurred(t); } } catch (e) {} }
+  function setCta(label, handler, disabled) {
+    el.bar.hidden = !label; el.cta.textContent = label || ""; el.cta.disabled = !!disabled; el.cta.onclick = handler || null;
+  }
+  function setLink(label, handler) { el.link.hidden = !label; el.link.textContent = label || ""; el.link.onclick = handler || null; }
+  function progress() {
+    var st = S.state; if (!st || !st.total) { el.fill.style.width = "0"; return; }
+    el.fill.style.width = Math.round(100 * (st.accepted ? st.total : st.blocks_read) / st.total) + "%";
+  }
+  function show(html) { el.stage.innerHTML = '<div class="sec">' + html + "</div>"; window.scrollTo(0, 0); progress(); }
+
+  function notice(title, text, label, handler) {
+    S.view = "notice"; setLink(null);
+    show('<div class="arch" aria-hidden="true">·</div><h1>' + title + "</h1><p>" + text + "</p>");
+    setCta(label, handler, false);
+  }
+
+  function banner() { return S.state && S.state.testing ? '<div class="banner">Test version. These terms are not final and are not yet in force.</div>' : ""; }
+
+  /* ---------- landing ---------- */
+  function landing() {
+    S.view = "landing"; setLink(null);
+    var st = S.state, n = 0; st.toc.forEach(function (b) { n += b.titles.length; });
+    show(banner() + '<div class="arch" aria-hidden="true">§</div><h1>Terms and Conditions</h1>' +
+      '<p>These are your agreement with Repellano. Please read them carefully and take your time. They are shown in ' + st.total +
+      " short blocks (" + n + " clauses), and each block opens only after you have read the one before it.</p>" +
+      '<div class="note"><p>At the end you sign by typing your email in CAPITAL LETTERS. A copy and a receipt will be sent to you in the chat.</p></div>');
+    setCta(st.blocks_read ? "Continue" : "Begin reading", toc, false);
+  }
+
+  /* ---------- table of contents ---------- */
+  function toc() {
+    S.view = "toc"; setLink(null);
+    var st = S.state, html = banner() + "<h1>Contents</h1><p class='muted'>Read the blocks in order. When you have read them all, you can sign.</p>";
+    st.toc.forEach(function (b) {
+      var done = b.n < st.blocks_read, open = b.n === st.blocks_read, cls = done ? "item" : open ? "item open" : "item locked";
+      var ico = done ? "✅" : open ? "🔓" : "🔒";
+      html += '<button class="' + cls + '" data-n="' + b.n + '"><span class="ico">' + ico + '</span><span><b>Block ' + (b.n + 1) + ": Clauses " + esc(b.range) +
+        "</b><small>" + b.titles.map(esc).join("<br>") + "</small></span></button>";
+    });
+    var ready = st.blocks_read >= st.total;
+    html += '<button class="' + (ready ? "item open" : "item locked") + '" data-n="sign"><span class="ico">' + (ready ? "✍️" : "🔒") +
+      "</span><span><b>Sign the Terms and Conditions</b><small>Type your email in capital letters</small></span></button>";
+    show(html);
+    Array.prototype.forEach.call(el.stage.querySelectorAll(".item"), function (b) {
+      b.onclick = function () {
+        var k = b.getAttribute("data-n");
+        if (b.classList.contains("locked")) { b.classList.remove("shake"); void b.offsetWidth; b.classList.add("shake"); haptic("warning"); return; }
+        if (k === "sign") { sign(); } else { openBlock(parseInt(k, 10)); }
+      };
+    });
+    if (ready) { setCta("Sign the Terms and Conditions", sign, false); }
+    else { setCta("Read Block " + (st.blocks_read + 1), function () { openBlock(st.blocks_read); }, false); }
+  }
+
+  /* ---------- a block of clauses ---------- */
+  function openBlock(n) {
+    if (cache[n]) { return renderBlock(cache[n]); }
+    S.view = "loading"; setCta(null); setLink(null); el.stage.innerHTML = '<div class="spinner"></div>';
+    api("/api/terms/block/" + n).then(function (r) {
+      if (r.status !== 200 || !r.data.clauses) { return toc(); }
+      cache[n] = r.data; renderBlock(r.data);
+    }).catch(function () { notice("Connection problem", "We could not load this block. Please check your connection and try again.", "Try again", function () { openBlock(n); }); });
+  }
+  function renderBlock(b) {
+    S.view = "block"; S.opened = Date.now();
+    var html = banner() + '<p class="muted">Block ' + (b.n + 1) + " of " + b.total + " · Clauses " + esc(b.range) + "</p>";
+    b.clauses.forEach(function (c) {
+      html += '<div class="clause"><h2>' + c.no + ". " + esc(c.title) + "</h2>" + c.body.map(function (l) { return "<p>" + fmt(l) + "</p>"; }).join("") + "</div>";
+    });
+    html += '<p class="end" id="end">— End of block ' + (b.n + 1) + " —</p>";
+    show(html);
+    var reached = false;
+    function atEnd() { return (window.innerHeight + window.scrollY) >= (document.documentElement.scrollHeight - 60); }
+    function check() { if (!reached && S.view === "block" && atEnd()) { reached = true; setCta(label(), done, false); } }
+    function label() { return b.last ? "I've read this block. Continue to sign" : "I've read this block"; }
+    function done() {
+      if (S.busy) { return; } S.busy = true; setCta("Saving…", null, true);
+      post("/api/terms/read", { block: b.n, scrolled: true, seconds: Math.round((Date.now() - S.opened) / 1000) }).then(function (r) {
+        S.busy = false;
+        if (r.status !== 200) { reached = false; setCta(label(), done, false); return alertMsg(r.data.error || "Something went wrong. Please try again."); }
+        S.state.blocks_read = Math.max(S.state.blocks_read, r.data.blocks_read); haptic("success"); progress();
+        if (r.data.ready_to_sign) { sign(); } else { toc(); }
+      }).catch(function () { S.busy = false; setCta(label(), done, false); alertMsg("Connection problem. Please try again."); });
+    }
+    setCta(label(), done, true); setLink("Back to contents", toc);
+    window.onscroll = check; setTimeout(check, 120);
+  }
+  function alertMsg(t) { try { if (tg && tg.showAlert) { return tg.showAlert(t); } } catch (e) {} window.alert(t); }
+
+  /* ---------- signature ---------- */
+  function sign() {
+    window.onscroll = null; S.view = "sign";
+    show(banner() + '<div class="arch" aria-hidden="true">✍</div><h1>Sign</h1>' +
+      "<p>Your registered email address, typed in CAPITAL LETTERS, is your digital signature. It is full legal acceptance of the Terms and Conditions for as long as you are with Repellano. " +
+      "Use the same email you will give in the next checks.</p>" +
+      '<label class="field" for="em">Your email</label><input id="em" type="email" autocomplete="email" autocapitalize="characters" spellcheck="false" placeholder="NAME@EXAMPLE.COM">' +
+      '<label class="field" for="em2">Type it again</label><input id="em2" type="email" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="NAME@EXAMPLE.COM">' +
+      '<label class="agree"><input id="ag" type="checkbox"><span>I have read the Terms and Conditions in full and I accept them.</span></label>' +
+      '<div class="err" id="err" role="alert"></div>');
+    ["em", "em2"].forEach(function (id) {
+      var i = document.getElementById(id);
+      i.addEventListener("input", function () { var p = i.selectionStart; i.value = i.value.toUpperCase().replace(/\s/g, ""); try { i.setSelectionRange(p, p); } catch (e) {} });
+    });
+    setCta("Sign and accept", submit, false); setLink("Back to contents", toc);
+  }
+  function submit() {
+    if (S.busy) { return; }
+    var email = document.getElementById("em").value.trim(), confirm = document.getElementById("em2").value.trim(), agree = document.getElementById("ag").checked;
+    var err = document.getElementById("err"); err.textContent = "";
+    S.busy = true; setCta("Signing…", null, true);
+    post("/api/terms/sign", { email: email, confirm: confirm, agree: agree }).then(function (r) {
+      S.busy = false;
+      if (r.status !== 200) { setCta("Sign and accept", submit, false); err.textContent = r.data.error || "Something went wrong. Please try again."; haptic("error"); return; }
+      S.state.accepted = true; haptic("success"); finished();
+    }).catch(function () { S.busy = false; setCta("Sign and accept", submit, false); err.textContent = "Connection problem. Please try again."; });
+  }
+  function finished() {
+    S.view = "done"; setLink(null);
+    show('<div class="arch" aria-hidden="true">✓</div><h1>Signed. Thank you.</h1>' +
+      "<p>Your acceptance has been recorded. A receipt and a copy of the Terms and Conditions are on their way to your chat.</p>" +
+      "<p>Your next step is Lead Profiling. Close this window to continue in the chat.</p>");
+    setCta("Close", function () { try { if (tg && tg.close) { tg.close(); } } catch (e) {} window.__closed = true; }, false);
+  }
+
+  /* ---------- start ---------- */
+  function boot() {
+    api("/api/terms/state").then(function (r) {
+      if (r.status === 401) { return notice("Open this inside Telegram", "Please open the Terms and Conditions from the button in your chat with the Repellano bot.", null); }
+      var d = r.data || {};
+      if (d.gate === "anthem") { return notice("One step first", "Please start with the Anthem in your chat, then come back.", null); }
+      if (d.gate === "portal") { return notice("One step first", "Please finish the six sections of the Corporate Portal first.", null); }
+      if (!d.ready) { return notice("Almost ready", "The Terms and Conditions are being prepared. Please try again shortly.", null); }
+      S.state = d;
+      if (d.accepted) { return finished(); }
+      if (d.blocks_read >= d.total) { return toc(); }
+      landing();
+    }).catch(function () { notice("Connection problem", "We could not reach the server. Please check your connection and try again.", "Try again", boot); });
+  }
+  var started = false;
+  function go() { if (started) { return; } started = true; boot(); }
+  if (getInitData()) { go(); } else { setTimeout(go, 700); window.__tgLoaded = go; }
+})();
+</script>
+</body>
+</html>

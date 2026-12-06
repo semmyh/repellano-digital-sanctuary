@@ -67,6 +67,33 @@ SCHEMA = [
         at TIMESTAMPTZ NOT NULL DEFAULT now(),
         PRIMARY KEY (telegram_id, week_start)
     )""",
+    """CREATE TABLE IF NOT EXISTS terms_progress (
+        telegram_id BIGINT PRIMARY KEY,
+        blocks_read INT NOT NULL DEFAULT 0,
+        updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+    )""",
+    """CREATE TABLE IF NOT EXISTS terms_views (
+        id BIGSERIAL PRIMARY KEY,
+        telegram_id BIGINT NOT NULL,
+        block_no INT NOT NULL,
+        kind TEXT NOT NULL,
+        seconds INT,
+        scrolled_to_end BOOLEAN,
+        at TIMESTAMPTZ NOT NULL DEFAULT now()
+    )""",
+    "CREATE INDEX IF NOT EXISTS terms_views_member_idx ON terms_views (telegram_id, at)",
+    """CREATE TABLE IF NOT EXISTS terms_acceptance (
+        id BIGSERIAL PRIMARY KEY,
+        telegram_id BIGINT NOT NULL,
+        email TEXT NOT NULL,
+        accepted_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+        version TEXT NOT NULL,
+        sha256 TEXT NOT NULL,
+        blocks JSONB NOT NULL,
+        ip TEXT,
+        user_agent TEXT,
+        UNIQUE (telegram_id, sha256)
+    )""",
     """CREATE TABLE IF NOT EXISTS ledger (
         id BIGSERIAL PRIMARY KEY,
         telegram_id BIGINT NOT NULL,
@@ -116,6 +143,41 @@ class MemoryBackend:
 
     async def member_ids(self):
         return [tid for tid, m in self.members.items() if m.get("anthem_done")]
+
+    # Terms and Conditions reader
+    async def terms_get(self, tid):
+        return getattr(self, "terms_p", {}).get(tid, 0)
+
+    async def terms_advance(self, tid, block):
+        self.terms_p = getattr(self, "terms_p", {})
+        if block == self.terms_p.get(tid, 0):
+            self.terms_p[tid] = block + 1
+        return self.terms_p.get(tid, 0)
+
+    async def terms_view(self, tid, block, kind, seconds, scrolled, at):
+        self.terms_v = getattr(self, "terms_v", [])
+        self.terms_v.append({"telegram_id": tid, "block_no": block, "kind": kind, "seconds": seconds,
+                             "scrolled_to_end": scrolled, "at": at})
+
+    async def terms_views(self, tid):
+        return [dict(v) for v in getattr(self, "terms_v", []) if v["telegram_id"] == tid]
+
+    async def terms_accept(self, tid, email, version, sha, blocks, ip, ua, at):
+        self.terms_a = getattr(self, "terms_a", {})
+        if (tid, sha) in self.terms_a:
+            return False
+        self.terms_a[(tid, sha)] = {"email": email, "accepted_at": at, "version": version, "sha256": sha,
+                                    "blocks": blocks, "ip": ip, "user_agent": ua}
+        return True
+
+    async def terms_acceptance(self, tid, sha):
+        return getattr(self, "terms_a", {}).get((tid, sha))
+
+    async def terms_reset(self, tid):
+        getattr(self, "terms_p", {}).pop(tid, None)
+        self.terms_v = [v for v in getattr(self, "terms_v", []) if v["telegram_id"] != tid]
+        for k in [k for k in getattr(self, "terms_a", {}) if k[0] == tid]:
+            self.terms_a.pop(k)
 
     async def ledger_add(self, tid, kind, amount, fsso_no, ref, at):
         self.ledger = getattr(self, "ledger", [])
@@ -239,6 +301,57 @@ class PgBackend:
         async def f(con):
             return bool(await con.fetchval("SELECT 1 FROM members WHERE telegram_id = $1", tid))
         return await self._run(f)
+
+    # Terms and Conditions reader
+    async def terms_get(self, tid):
+        async def f(con):
+            return int(await con.fetchval("SELECT blocks_read FROM terms_progress WHERE telegram_id = $1", tid) or 0)
+        return await self._run(f)
+
+    async def terms_advance(self, tid, block):
+        async def f(con):
+            await con.execute("INSERT INTO terms_progress (telegram_id, blocks_read) VALUES ($1, 0) ON CONFLICT DO NOTHING", tid)
+            v = await con.fetchval("UPDATE terms_progress SET blocks_read = blocks_read + 1, updated_at = now() "
+                                   "WHERE telegram_id = $1 AND blocks_read = $2 RETURNING blocks_read", tid, block)
+            if v is None:
+                v = await con.fetchval("SELECT blocks_read FROM terms_progress WHERE telegram_id = $1", tid)
+            return int(v or 0)
+        return await self._run(f)
+
+    async def terms_view(self, tid, block, kind, seconds, scrolled, at):
+        async def f(con):
+            await con.execute("INSERT INTO terms_views (telegram_id, block_no, kind, seconds, scrolled_to_end, at) "
+                              "VALUES ($1, $2, $3, $4, $5, $6)", tid, block, kind, seconds, scrolled, at)
+        await self._run(f)
+
+    async def terms_views(self, tid):
+        async def f(con):
+            rows = await con.fetch("SELECT block_no, kind, seconds, scrolled_to_end, at FROM terms_views "
+                                   "WHERE telegram_id = $1 ORDER BY at, id", tid)
+            return [dict(r) for r in rows]
+        return await self._run(f)
+
+    async def terms_accept(self, tid, email, version, sha, blocks, ip, ua, at):
+        import json as _json
+        async def f(con):
+            r = await con.fetchval("INSERT INTO terms_acceptance (telegram_id, email, accepted_at, version, sha256, blocks, ip, user_agent) "
+                                   "VALUES ($1, $2, $3, $4, $5, $6::jsonb, $7, $8) ON CONFLICT DO NOTHING RETURNING id",
+                                   tid, email, at, version, sha, _json.dumps(blocks, default=str), ip, ua)
+            return r is not None
+        return await self._run(f)
+
+    async def terms_acceptance(self, tid, sha):
+        async def f(con):
+            r = await con.fetchrow("SELECT email, accepted_at, version, sha256 FROM terms_acceptance "
+                                   "WHERE telegram_id = $1 AND sha256 = $2", tid, sha)
+            return dict(r) if r else None
+        return await self._run(f)
+
+    async def terms_reset(self, tid):
+        async def f(con):
+            for table in ("terms_progress", "terms_views", "terms_acceptance"):
+                await con.execute(f"DELETE FROM {table} WHERE telegram_id = $1", tid)
+        await self._run(f)
 
     async def member_ids(self):
         async def f(con):
@@ -427,6 +540,7 @@ async def advance_progress(tid: int, section: int) -> int:
 
 async def reset_member(tid: int) -> None:
     await _backend.reset(tid)
+    await _backend.terms_reset(tid)
     await _backend.log_event(tid, "reset", None)
 
 
@@ -442,6 +556,35 @@ async def active_overrides(target_id: int, rule_key: str | None = None) -> list:
 
 async def revoke_override(override_id: int, by: int) -> bool:
     return await _backend.revoke_override(override_id, by)
+
+
+async def terms_state(tid: int) -> int:
+    """How many blocks of the Terms and Conditions the member has finished reading."""
+    return await _backend.terms_get(tid)
+
+
+async def terms_advance(tid: int, block: int) -> int:
+    """The member finished reading block `block` (0-based). Moves forward only if it is exactly the next block."""
+    return await _backend.terms_advance(tid, block)
+
+
+async def terms_log_view(tid: int, block: int, kind: str, seconds: int = 0, scrolled: bool = False) -> None:
+    from datetime import datetime, timezone
+    await _backend.terms_view(tid, block, kind, seconds, scrolled, datetime.now(timezone.utc))
+
+
+async def terms_views(tid: int) -> list:
+    return await _backend.terms_views(tid)
+
+
+async def terms_accept(tid: int, email: str, version: str, sha: str, blocks: list, ip: str, ua: str) -> bool:
+    """Save the signature. False if this member has already accepted this exact text."""
+    from datetime import datetime, timezone
+    return await _backend.terms_accept(tid, email, version, sha, blocks, ip, ua, datetime.now(timezone.utc))
+
+
+async def terms_acceptance(tid: int, sha: str):
+    return await _backend.terms_acceptance(tid, sha)
 
 
 async def member_ids() -> list:

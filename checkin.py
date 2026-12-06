@@ -22,6 +22,8 @@ from rules_engine import LAGOS, checkin_week
 log = logging.getLogger("repellano.checkin")
 
 REMINDER_HOUR = 10   # Sunday, Lagos time
+MEMBERSHIP_SCAN_HOUR = 6   # every day from 6am, Lagos time
+IN_COMMUNITY = ("member", "administrator", "creator", "restricted")
 
 ANNOUNCE_TEXT = (
     "✅ <b>Weekly check-in</b>\n\n"
@@ -44,7 +46,49 @@ def _key(kind: str, week_start: date) -> str:
     return f"checkin_{kind}:{week_start.isoformat()}"
 
 
-async def run_once(bot: Bot, chat_id: int, now: datetime) -> list[str]:
+async def membership_scan(bot: Bot, chat_id: int, ids: list) -> dict:
+    """Checks that every Telegram ID in the RDS is also in the RDS Bubbling Community. Telegram can answer this for one
+    person at a time (the bot must be an administrator of the group for the answer to be reliable)."""
+    result = {"in": [], "out": [], "unknown": []}
+    for uid in ids:
+        try:
+            member = await bot.get_chat_member(chat_id=chat_id, user_id=uid)
+            (result["in"] if member.status in IN_COMMUNITY else result["out"]).append(uid)
+        except Exception as e:
+            log.info("Could not check %s in the community: %s", uid, e)
+            result["unknown"].append(uid)
+        await asyncio.sleep(0.05)
+    return result
+
+
+async def run_membership_scan(bot: Bot, chat_id: int, now: datetime, admin_ids=(), invite_link: str = "") -> dict | None:
+    """Once a day: find RDS members who are not in the community, remind each of them, and tell the admins."""
+    local = now.astimezone(LAGOS)
+    if local.hour < MEMBERSHIP_SCAN_HOUR or not await db.mark_job(f"community_scan:{local.date().isoformat()}"):
+        return None
+    ids = await db.member_ids()
+    found = await membership_scan(bot, chat_id, ids)
+    ask = "Please join the RDS Bubbling Community, which every RDS member must be part of."
+    if invite_link:
+        ask += f"\n{invite_link}"
+    for uid in found["out"]:
+        try:
+            await bot.send_message(chat_id=uid, text=ask, parse_mode=None)
+        except Exception as e:
+            log.info("Community reminder to %s not delivered: %s", uid, e)
+        await asyncio.sleep(0.05)
+    if admin_ids:
+        summary = (f"Community check: {len(found['in'])} of {len(ids)} RDS members are in the RDS Bubbling Community, "
+                   f"{len(found['out'])} are not, and {len(found['unknown'])} could not be checked.")
+        for admin in admin_ids:
+            try:
+                await bot.send_message(chat_id=admin, text=summary, parse_mode=None)
+            except Exception:
+                pass
+    return found
+
+
+async def run_once(bot: Bot, chat_id: int, now: datetime, admin_ids=(), invite_link: str = "") -> list[str]:
     """Do whatever is due at `now` and return what was done."""
     did = []
     start, _ = checkin_week(now)
@@ -73,6 +117,11 @@ async def run_once(bot: Bot, chat_id: int, now: datetime) -> list[str]:
                 log.info("Reminder to %s not delivered: %s", uid, e)
             await asyncio.sleep(0.05)
         did.append(f"remind:{sent}")
+
+    # 3. The daily check that every RDS member is also in the community
+    found = await run_membership_scan(bot, chat_id, now, admin_ids, invite_link)
+    if found is not None:
+        did.append(f"community:{len(found['out'])}")
     return did
 
 
@@ -91,12 +140,12 @@ async def handle_tap(user_id: int, week_text: str, now: datetime) -> tuple[bool,
     return True, "✅ You have already checked in this week."
 
 
-async def run(bot: Bot, chat_id: int) -> None:
+async def run(bot: Bot, chat_id: int, admin_ids=(), invite_link: str = "") -> None:
     """Runs for as long as the bot runs; checks once a minute."""
     log.info("Weekly check-in is ON for chat %s", chat_id)
     while True:
         try:
-            await run_once(bot, chat_id, datetime.now(LAGOS))
+            await run_once(bot, chat_id, datetime.now(LAGOS), admin_ids, invite_link)
         except Exception:
             log.exception("Check-in job failed (will retry in a minute)")
         await asyncio.sleep(60)
