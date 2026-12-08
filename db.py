@@ -67,6 +67,38 @@ SCHEMA = [
         at TIMESTAMPTZ NOT NULL DEFAULT now(),
         PRIMARY KEY (telegram_id, week_start)
     )""",
+    """CREATE TABLE IF NOT EXISTS flow_msgs (
+        telegram_id BIGINT NOT NULL,
+        kind TEXT NOT NULL,
+        msg_id BIGINT NOT NULL,
+        at TIMESTAMPTZ NOT NULL DEFAULT now(),
+        PRIMARY KEY (telegram_id, kind)
+    )""",
+    """CREATE TABLE IF NOT EXISTS denylist (
+        id BIGSERIAL PRIMARY KEY,
+        username TEXT,
+        telegram_id BIGINT,
+        first_name TEXT,
+        surname TEXT,
+        nin_hash TEXT,
+        nin_last4 TEXT,
+        note TEXT,
+        created_by BIGINT NOT NULL,
+        created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+        active BOOLEAN NOT NULL DEFAULT TRUE,
+        invalidated_by BIGINT,
+        invalidated_at TIMESTAMPTZ,
+        invalidation_reason TEXT
+    )""",
+    "ALTER TABLE denylist ADD COLUMN IF NOT EXISTS nin_hash TEXT",
+    "ALTER TABLE denylist ADD COLUMN IF NOT EXISTS nin_last4 TEXT",
+    """CREATE TABLE IF NOT EXISTS denylist_hits (
+        id BIGSERIAL PRIMARY KEY,
+        rule_id BIGINT NOT NULL,
+        telegram_id BIGINT NOT NULL,
+        matched TEXT NOT NULL,
+        at TIMESTAMPTZ NOT NULL DEFAULT now()
+    )""",
     """CREATE TABLE IF NOT EXISTS terms_progress (
         telegram_id BIGINT PRIMARY KEY,
         blocks_read INT NOT NULL DEFAULT 0,
@@ -143,6 +175,45 @@ class MemoryBackend:
 
     async def member_ids(self):
         return [tid for tid, m in self.members.items() if m.get("anthem_done")]
+
+    # The bot's step messages (welcome, Terms step), so they can be removed even after a restart
+    async def flow_set(self, tid, kind, msg_id):
+        self.flow = getattr(self, "flow", {})
+        self.flow[(tid, kind)] = msg_id
+
+    async def flow_ids(self, tid):
+        return {k: v for (t, k), v in getattr(self, "flow", {}).items() if t == tid}
+
+    async def flow_clear(self, tid):
+        for key in [k for k in getattr(self, "flow", {}) if k[0] == tid]:
+            self.flow.pop(key)
+
+    # Admission denylist (kept by the GMD only)
+    async def deny_add(self, rule):
+        self.deny = getattr(self, "deny", [])
+        rule = dict(rule, id=len(self.deny) + 1, active=True, invalidated_by=None, invalidated_at=None, invalidation_reason=None)
+        self.deny.append(rule)
+        return rule["id"]
+
+    async def deny_rules(self):
+        return [dict(r) for r in sorted(getattr(self, "deny", []), key=lambda r: -r["id"])]
+
+    async def deny_invalidate(self, rule_id, by, reason, at):
+        for r in getattr(self, "deny", []):
+            if r["id"] == rule_id and r["active"]:
+                r.update(active=False, invalidated_by=by, invalidated_at=at, invalidation_reason=reason)
+                return True
+        return False
+
+    async def deny_hit(self, rule_id, tid, matched, at):
+        self.deny_h = getattr(self, "deny_h", [])
+        self.deny_h.append({"rule_id": rule_id, "telegram_id": tid, "matched": matched, "at": at})
+
+    async def deny_hit_counts(self):
+        counts = {}
+        for h in getattr(self, "deny_h", []):
+            counts[h["rule_id"]] = counts.get(h["rule_id"], 0) + 1
+        return counts
 
     # Terms and Conditions reader
     async def terms_get(self, tid):
@@ -300,6 +371,58 @@ class PgBackend:
     async def is_member(self, tid):
         async def f(con):
             return bool(await con.fetchval("SELECT 1 FROM members WHERE telegram_id = $1", tid))
+        return await self._run(f)
+
+    # The bot's step messages (welcome, Terms step), so they can be removed even after a restart
+    async def flow_set(self, tid, kind, msg_id):
+        async def f(con):
+            await con.execute("INSERT INTO flow_msgs (telegram_id, kind, msg_id) VALUES ($1, $2, $3) "
+                              "ON CONFLICT (telegram_id, kind) DO UPDATE SET msg_id = EXCLUDED.msg_id, at = now()", tid, kind, msg_id)
+        await self._run(f)
+
+    async def flow_ids(self, tid):
+        async def f(con):
+            rows = await con.fetch("SELECT kind, msg_id FROM flow_msgs WHERE telegram_id = $1", tid)
+            return {r["kind"]: int(r["msg_id"]) for r in rows}
+        return await self._run(f)
+
+    async def flow_clear(self, tid):
+        async def f(con):
+            await con.execute("DELETE FROM flow_msgs WHERE telegram_id = $1", tid)
+        await self._run(f)
+
+    # Admission denylist (kept by the GMD only)
+    async def deny_add(self, rule):
+        async def f(con):
+            return int(await con.fetchval(
+                "INSERT INTO denylist (username, telegram_id, first_name, surname, nin_hash, nin_last4, note, created_by, created_at) "
+                "VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9) RETURNING id",
+                rule.get("username"), rule.get("telegram_id"), rule.get("first_name"), rule.get("surname"),
+                rule.get("nin_hash"), rule.get("nin_last4"), rule.get("note"), rule["created_by"], rule["created_at"]))
+        return await self._run(f)
+
+    async def deny_rules(self):
+        async def f(con):
+            rows = await con.fetch("SELECT * FROM denylist ORDER BY id DESC")
+            return [dict(r) for r in rows]
+        return await self._run(f)
+
+    async def deny_invalidate(self, rule_id, by, reason, at):
+        async def f(con):
+            r = await con.fetchval("UPDATE denylist SET active = FALSE, invalidated_by = $2, invalidated_at = $4, invalidation_reason = $3 "
+                                   "WHERE id = $1 AND active RETURNING id", rule_id, by, reason, at)
+            return r is not None
+        return await self._run(f)
+
+    async def deny_hit(self, rule_id, tid, matched, at):
+        async def f(con):
+            await con.execute("INSERT INTO denylist_hits (rule_id, telegram_id, matched, at) VALUES ($1, $2, $3, $4)", rule_id, tid, matched, at)
+        await self._run(f)
+
+    async def deny_hit_counts(self):
+        async def f(con):
+            rows = await con.fetch("SELECT rule_id, COUNT(*) AS n FROM denylist_hits GROUP BY rule_id")
+            return {int(r["rule_id"]): int(r["n"]) for r in rows}
         return await self._run(f)
 
     # Terms and Conditions reader
@@ -556,6 +679,44 @@ async def active_overrides(target_id: int, rule_key: str | None = None) -> list:
 
 async def revoke_override(override_id: int, by: int) -> bool:
     return await _backend.revoke_override(override_id, by)
+
+
+async def flow_set(tid: int, kind: str, msg_id: int) -> None:
+    await _backend.flow_set(tid, kind, msg_id)
+
+
+async def flow_ids(tid: int) -> dict:
+    """The step messages the bot last sent this member, such as {"welcome": 101, "terms_step": 205}."""
+    return await _backend.flow_ids(tid)
+
+
+async def flow_clear(tid: int) -> None:
+    await _backend.flow_clear(tid)
+
+
+async def deny_add(rule: dict) -> int:
+    """Lock in a new admission-denylist rule. Rules are never edited, only invalidated."""
+    from datetime import datetime, timezone
+    return await _backend.deny_add(dict(rule, created_at=datetime.now(timezone.utc)))
+
+
+async def deny_rules() -> list:
+    """Every rule, newest first (active and invalidated)."""
+    return await _backend.deny_rules()
+
+
+async def deny_invalidate(rule_id: int, by: int, reason: str) -> bool:
+    from datetime import datetime, timezone
+    return await _backend.deny_invalidate(rule_id, by, reason, datetime.now(timezone.utc))
+
+
+async def deny_hit(rule_id: int, tid: int, matched: str) -> None:
+    from datetime import datetime, timezone
+    await _backend.deny_hit(rule_id, tid, matched, datetime.now(timezone.utc))
+
+
+async def deny_hit_counts() -> dict:
+    return await _backend.deny_hit_counts()
 
 
 async def terms_state(tid: int) -> int:

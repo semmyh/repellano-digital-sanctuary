@@ -1,12 +1,15 @@
 """
 The admission denylist, kept by the GMD only.
 
-The GMD fills a form with any one, two or all three identifiers of a person: a Telegram username, a Telegram ID, or a first name
-and surname together. Once the rule is locked in it cannot be edited. The RDS acts on it at Lead Profiling and Onboarding until
+The GMD fills a form with any of a person's identifiers: a Telegram username, a Telegram ID, a NIN (kept only as a keyed
+fingerprint), or a first name and surname together. Once the rule is locked in it cannot be edited. The RDS acts on it at Lead Profiling and Onboarding until
 the GMD invalidates it, with a reason. A person who matches ANY ONE identifier of an active rule is not admitted and is told only
 "Admission Not Available", with no reason and no waiver. Every rule, invalidation and block is saved, and the GMD is told of each block.
 """
+import hashlib
+import hmac
 import logging
+import os
 import re
 import unicodedata
 from datetime import timezone
@@ -31,7 +34,13 @@ def page_url() -> str:
     return base[:-len("/portal")] + "/gmd/denylist" if base.endswith("/portal") else ""
 
 
-KIND_LABEL = {"telegram_id": "Telegram ID", "username": "username", "name": "name"}
+KIND_LABEL = {"telegram_id": "Telegram ID", "username": "username", "name": "name", "nin": "NIN"}
+
+
+def nin_key(nin: str) -> str:
+    """A keyed fingerprint of a NIN. The denylist never stores the NIN itself, only this fingerprint (and the last 4 digits for display)."""
+    key = (os.getenv("DENYLIST_PEPPER") or os.getenv("BOT_TOKEN") or "rds").encode("utf-8")
+    return hmac.new(key, re.sub(r"\D", "", str(nin)).encode("utf-8"), hashlib.sha256).hexdigest()
 
 
 # ---------------------------------------------------------------------------------------------
@@ -58,9 +67,12 @@ def validate_new(form: dict) -> tuple[dict | None, str | None]:
     username = norm_username(form.get("username"))
     raw_id = str(form.get("telegram_id") or "").strip()
     first, surname = norm_name(form.get("first_name")), norm_name(form.get("surname"))
+    raw_nin = re.sub(r"\D", "", str(form.get("nin") or ""))
     note = (form.get("note") or "").strip()[:500]
-    if not (username or raw_id or first or surname):
-        return None, "Fill in at least one identifier: a Telegram username, a Telegram ID, or a first name and surname."
+    if not (username or raw_id or first or surname or raw_nin):
+        return None, "Fill in at least one identifier: a Telegram username, a Telegram ID, a NIN, or a first name and surname."
+    if raw_nin and len(raw_nin) != 11:
+        return None, "A NIN has 11 digits."
     if username and not USERNAME.match(username):
         return None, "A Telegram username has 5 to 32 letters, numbers or underscores, and starts with a letter."
     telegram_id = None
@@ -71,7 +83,7 @@ def validate_new(form: dict) -> tuple[dict | None, str | None]:
     if bool(first) != bool(surname):
         return None, "Give both the first name and the surname, or leave both empty."
     return {"username": username or None, "telegram_id": telegram_id, "first_name": first or None, "surname": surname or None,
-            "note": note or None}, None
+            "nin_hash": nin_key(raw_nin) if raw_nin else None, "nin_last4": raw_nin[-4:] if raw_nin else None, "note": note or None}, None
 
 
 def matches(rule: dict, candidate: dict) -> list[str]:
@@ -82,6 +94,8 @@ def matches(rule: dict, candidate: dict) -> list[str]:
         hit.append("telegram_id")
     if rule.get("username") and norm_username(candidate.get("username")) == rule["username"]:
         hit.append("username")
+    if rule.get("nin_hash") and candidate.get("nin") and hmac.compare_digest(nin_key(candidate["nin"]), rule["nin_hash"]):
+        hit.append("nin")
     if rule.get("first_name") and rule.get("surname"):
         first, last = _tokens(rule["first_name"]), _tokens(rule["surname"])
         for name in candidate.get("names") or []:
@@ -104,7 +118,7 @@ async def check(candidate: dict) -> dict | None:
     return None
 
 
-async def check_member(bot, user_id: int, extra_names=()) -> bool:
+async def check_member(bot, user_id: int, extra_names=(), nin: str | None = None) -> bool:
     """True if this person is on the denylist. Telegram's own details (ID, username, name) are used, plus any official name given."""
     username, names = None, list(extra_names)
     try:
@@ -115,7 +129,7 @@ async def check_member(bot, user_id: int, extra_names=()) -> bool:
             names.append(full)
     except Exception as e:
         log.info("Could not read Telegram's details for %s: %s", user_id, e)
-    found = await check({"telegram_id": user_id, "username": username, "names": names})
+    found = await check({"telegram_id": user_id, "username": username, "names": names, "nin": nin})
     if found is None:
         return False
     text = (f"🛡 Admission denylist: a person was stopped at Lead Profiling.\nTelegram ID {user_id}"
@@ -136,7 +150,7 @@ def _view(rule: dict, hits: dict) -> dict:
     def when(v):
         return v.astimezone(timezone.utc).strftime("%d %b %Y, %H:%M UTC") if hasattr(v, "astimezone") and v else None
     return {"id": rule["id"], "username": rule.get("username"), "telegram_id": rule.get("telegram_id"), "first_name": rule.get("first_name"),
-            "surname": rule.get("surname"), "note": rule.get("note"), "active": rule["active"], "created_at": when(rule.get("created_at")),
+            "surname": rule.get("surname"), "nin_last4": rule.get("nin_last4"), "note": rule.get("note"), "active": rule["active"], "created_at": when(rule.get("created_at")),
             "invalidated_at": when(rule.get("invalidated_at")), "invalidation_reason": rule.get("invalidation_reason"),
             "stopped": hits.get(rule["id"], 0)}
 
@@ -155,7 +169,7 @@ async def api_add(user_id: int, body: dict) -> tuple[int, dict]:
     if problem:
         return 400, {"error": problem}
     for r in await db.deny_rules():
-        if r["active"] and all(r.get(k) == clean[k] for k in ("username", "telegram_id", "first_name", "surname")):
+        if r["active"] and all(r.get(k) == clean[k] for k in ("username", "telegram_id", "first_name", "surname", "nin_hash")):
             return 409, {"error": f"Rule {r['id']} already covers exactly this."}
     rule_id = await db.deny_add(dict(clean, created_by=user_id))
     log.info("Denylist rule %s locked in by the GMD %s", rule_id, user_id)
@@ -187,4 +201,8 @@ if __name__ == "__main__":
     assert matches(r, {"telegram_id": 1, "names": ["Ada Chinwe Obi"]}) == ["name"] and matches(r, {"telegram_id": 1, "names": ["Ada Eze"]}) == []
     assert matches(r, {"telegram_id": 1, "names": ["Obi"]}) == [] and matches({"username": "x" * 5}, {"telegram_id": 1, "username": None}) == []
     assert matches(r, {"telegram_id": 555555, "username": "ada_obi", "names": ["Ada Obi"]}) == ["telegram_id", "username", "name"]
+    ok, err = validate_new({"nin": "123-4567-8901"}); assert err is None and ok["nin_last4"] == "8901" and "12345678901" not in str(ok) and len(ok["nin_hash"]) == 64
+    assert validate_new({"nin": "1234"})[1] == "A NIN has 11 digits."
+    rn = {"nin_hash": nin_key("12345678901")}
+    assert matches(rn, {"telegram_id": 1, "nin": "12345678901"}) == ["nin"] and matches(rn, {"telegram_id": 1, "nin": "12345678902"}) == [] and matches(rn, {"telegram_id": 1}) == []
     print("denylist self-check passed")

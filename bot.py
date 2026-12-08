@@ -21,7 +21,11 @@ import db
 import rops
 import portal
 import terms
+import terms_text
 import terms_web
+import denylist
+import denylist_web
+import overrides
 from rules_engine import LAGOS
 
 # --- LOGGING SETUP ---
@@ -323,6 +327,19 @@ async def cmd_myid(message: Message) -> None:
     await message.answer(f"Your Telegram ID: {message.from_user.id}", parse_mode=None)
 
 
+@dp.message(Command("gmd"))
+async def cmd_gmd(message: Message) -> None:
+    """The GMD's entry point. Nobody else gets any answer."""
+    if not overrides.is_gmd(message.from_user.id):
+        return
+    url = denylist.page_url()
+    if not url.startswith("https://"):
+        await message.answer("The GMD screen is not ready yet: PORTAL_URL is not set.", parse_mode=None)
+        return
+    markup = InlineKeyboardMarkup(inline_keyboard=[[InlineKeyboardButton(text="🛡 Admission Denylist", web_app=WebAppInfo(url=url))]])
+    await message.answer("GMD tools", reply_markup=markup, parse_mode=None)
+
+
 @dp.message(Command("upgraded"))
 async def cmd_upgraded(message: Message) -> None:
     """The all-clear for ROPS: the founder says the server upgrade is done (optionally with the new memory in MB)."""
@@ -545,22 +562,40 @@ async def on_checkin(cb: CallbackQuery) -> None:
 
 
 # --- PORTAL FINISHED: move the member on in the chat ---
-async def portal_completed(user_id: int) -> None:
-    """Runs once when a member reads the sixth portal section. The 'Welcome to RNL' message is
-    removed and the next step (Phase 3, Terms and Conditions) appears in its place."""
+_last_terms_step: dict[int, float] = {}
+
+
+async def ensure_terms_step(user_id: int) -> None:
+    """Puts the Terms and Conditions step in the member's chat, replacing the welcome message (and any earlier copy of this step).
+    It runs when the sixth portal section is read AND whenever a member who has finished taps 'Continue in the chat', so a failed
+    hand-off is repaired the next time. Safe to call more than once: nothing happens if the Terms are already signed, or if the step
+    was sent a few seconds ago."""
+    if time.monotonic() - _last_terms_step.get(user_id, -1e9) < 15:
+        return
+    _last_terms_step[user_id] = time.monotonic()
+    data = terms_text.load()
+    if db.enabled() and data["sha"] and await db.terms_acceptance(user_id, data["sha"]):
+        return                                          # already signed: nothing to send
     session = USER_SESSIONS.get(user_id)
-    if session is None:                 # the bot was restarted since the Anthem: start a fresh record
+    if session is None:                                 # the bot was restarted since the Anthem
         session = new_session()
         USER_SESSIONS[user_id] = session
     old_ids = [i for i in session.get("to_wipe", []) if i]
+    try:
+        old_ids += [i for i in (await db.flow_ids(user_id)).values() if i not in old_ids]
+    except Exception:
+        log.exception("Could not read the saved step messages")
     session["to_wipe"] = []
-    await terms.start(bot, user_id, session)          # sends the Terms and Conditions step and records it for the next sweep
+    await terms.start(bot, user_id, session)            # sends the step, records it for the next sweep and saves its id
+    keep = set(session.get("to_wipe", []))
+    old_ids = [i for i in old_ids if i not in keep]
     if old_ids:
         await delete_messages_safe(user_id, old_ids)
-    log.info("Portal completed by user %s: Terms and Conditions step started", user_id)
+    log.info("Terms and Conditions step sent to user %s", user_id)
 
 
-portal.on_complete = portal_completed
+portal.on_complete = ensure_terms_step
+portal.on_continue = ensure_terms_step
 
 
 async def terms_signed(user_id: int, record: dict) -> None:
@@ -587,11 +622,16 @@ async def start_web_server():
     app.router.add_get("/portal", portal.portal_page)
     app.router.add_get("/api/progress", portal.api_get_progress)
     app.router.add_post("/api/progress/read", portal.api_mark_read)
+    app.router.add_post("/api/progress/continue", portal.api_continue)
     app.router.add_get("/terms", terms_web.page)
     app.router.add_get("/api/terms/state", terms_web.api_state)
     app.router.add_get("/api/terms/block/{n}", terms_web.api_block)
     app.router.add_post("/api/terms/read", terms_web.api_read)
     app.router.add_post("/api/terms/sign", terms_web.api_sign)
+    app.router.add_get("/gmd/denylist", denylist_web.page)
+    app.router.add_get("/api/denylist", denylist_web.api_list)
+    app.router.add_post("/api/denylist/add", denylist_web.api_add)
+    app.router.add_post("/api/denylist/invalidate", denylist_web.api_invalidate)
     runner = web.AppRunner(app)
     await runner.setup()
     port = int(os.getenv("PORT", "10000"))

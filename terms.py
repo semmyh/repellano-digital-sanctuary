@@ -70,6 +70,10 @@ async def start(bot: Bot, user_id: int, session: dict) -> None:
     msg = await bot.send_message(chat_id=user_id, text=text, reply_markup=markup, parse_mode=ParseMode.HTML)
     session["phase"] = "terms"
     session["to_wipe"] = [msg.message_id]
+    try:
+        await db.flow_set(user_id, "terms_step", msg.message_id)
+    except Exception:
+        log.exception("Could not save the Terms step message id")
 
 
 # ---------------------------------------------------------------------------------------------
@@ -251,6 +255,11 @@ async def finish(bot: Bot, user_id: int, session: dict, record: dict) -> None:
     """Sends the receipt and the copy, removes the 'open the T&C' message, and starts the next step."""
     from aiogram.types import BufferedInputFile
     old_ids = [i for i in session.get("to_wipe", []) if i]
+    try:
+        old_ids += [i for i in (await db.flow_ids(user_id)).values() if i not in old_ids]
+        await db.flow_clear(user_id)
+    except Exception:
+        log.exception("Could not read the saved step messages")
     session["to_wipe"] = []
     await bot.send_message(chat_id=user_id, text=receipt_text(record), parse_mode=ParseMode.HTML)
     try:
@@ -264,6 +273,12 @@ async def finish(bot: Bot, user_id: int, session: dict, record: dict) -> None:
             await bot.delete_message(chat_id=user_id, message_id=mid)
         except Exception:
             pass
+    import denylist
+    if await denylist.check_member(bot, user_id):             # the GMD's admission denylist
+        msg = await bot.send_message(chat_id=user_id, text=denylist.DENIED_TEXT, parse_mode=ParseMode.HTML)
+        session["phase"] = "denied"
+        session["to_wipe"] = [msg.message_id]
+        return
     msg = await bot.send_message(chat_id=user_id, text=PROFILING_TEXT, parse_mode=ParseMode.HTML)
     session["phase"] = "profiling"
     session["to_wipe"] = [msg.message_id]

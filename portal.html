@@ -483,7 +483,12 @@
     if (el.cta.disabled) { return; }
     moved = true;
     haptic("i", "medium");
-    if (state.view >= SECTIONS.length) { if (tg && tg.close) { tg.close(); } return; }
+    if (state.view >= SECTIONS.length) {             // tell the server, so the next step is sent (again, if need be), then close
+      var closed = false; function closeNow() { if (!closed) { closed = true; closePortal(); } }
+      api("/api/progress/continue", { method: "POST" }).then(closeNow, closeNow);
+      setTimeout(closeNow, 2500);
+      return;
+    }
     if (state.view === state.completed) {            // marking this section as read unlocks the next
       state.completed += 1; save(); haptic("n", "success"); flush();
     }

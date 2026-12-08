@@ -21,7 +21,7 @@ from datetime import datetime, timezone
 
 log = logging.getLogger("repellano.overrides")
 
-REGISTER_VERSION = "1.9 (4 Dec 2026)"
+REGISTER_VERSION = "2.1 (7 Dec 2026)"
 SAFE, CONDITIONAL, LOCKED = "SAFE", "CONDITIONAL", "LOCKED"
 MIN_REASON_CHARS = 15
 GMD_IDS = {int(x) for x in os.getenv("GMD_IDS", "").replace(" ", "").split(",") if x.lstrip("-").isdigit()}
@@ -153,8 +153,10 @@ REGISTER: list[Rule] = [
          "Cannot be extended.", "Its purpose is to prevent abuse and promote responsibility.", "Duration, renewal"),
     Rule("lifetime_once", "Lifetime FSSOs are activated only once", "system", LOCKED,
          "No second activation.", "Part of the product definition and the FET maths.", "Lifetime FSSOs, renewal"),
-    Rule("trading_balance_gate", "Trading starts only when the Master balance is equal to or lower than the linked account's balance", "system", LOCKED,
-         "Cannot be bypassed.", "Protects the trade-copying structure between Master and linked accounts.", "Master/Slave structure, daily sweep, funded minimums"),
+    Rule("trading_balance_gate", "Trading starts only when the linked account's balance is at or above its FSSO's Master minimum", "system", LOCKED,
+         "Cannot be bypassed.",
+         "Protects the trade-copying structure: the copier sizes trades from the fixed Master minimum in the FSSO schedule.",
+         "Master/Slave structure, funded minimums"),
     Rule("no_auto_deduction", "The RDS never deducts any fee automatically from a member's lifetime loan/gift", "system", LOCKED,
          "Cannot be switched on for one member or for all.",
          "Every payment to RNL is asked for and made manually by the member; the RDS confirms receipt before it activates anything (for example FSSO33 and FSSO34).",
@@ -163,6 +165,10 @@ REGISTER: list[Rule] = [
          "Cannot be changed or bypassed for one member.",
          "A paid member registers one bank account in their own name and uses only it for as long as they remain in the RDS. If it is closed, the member is exited from the RDS.",
          "Payments, withdrawals, fraud checks"),
+    Rule("admission_denylist", "Admission denylist", "user", SAFE,
+         "Only the GMD can add a rule (a Telegram username, a Telegram ID, or a first name and surname) and only the GMD can invalidate it, with a reason. A locked-in rule cannot be edited.",
+         "A person who matches any one identifier of an active rule is not admitted at Lead Profiling and is told only 'Admission Not Available', with no waiver; the block is saved and the GMD is told.",
+         "Lead Profiling, audit trail"),
     Rule("override_audit", "The audit trail and this register", "system", LOCKED,
          "Cannot be switched off, edited or deleted.", "Every other safeguard relies on it.", "All overrides"),
 ]

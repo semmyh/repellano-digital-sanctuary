@@ -104,10 +104,21 @@ def is_funded(fsso_no: int, linked_account_balance_usd) -> bool:
     return minimum is not None and _money(linked_account_balance_usd) >= _money(minimum)
 
 
-def trading_may_commence(master_balance_usd, linked_account_balance_usd) -> bool:
-    """Trading starts on the member's linked account ONLY when the linked Master account's balance
-    is equal to or lower than the linked account's balance."""
-    return _money(master_balance_usd) <= _money(linked_account_balance_usd)
+def trading_may_commence(fsso_no: int, linked_account_balance_usd) -> bool:
+    """Trading starts on the member's linked account ONLY when its balance is at or above the Master minimum set for that
+    FSSO in the schedule. (The Master's real balance is no longer used: the copier sizes trades from the fixed Master minimum.)"""
+    minimum = FSSO_SCHEDULE[fsso_no].master_min_usd
+    return minimum is not None and _money(linked_account_balance_usd) >= _money(minimum)
+
+
+def copier_scaling_expression(fsso_no: int) -> str:
+    """The MetaApi CopyFactory trade-size expression for this FSSO. It scales each Master trade by the linked account's balance
+    against the FSSO's FIXED Master minimum, instead of the Master's real balance, so the linked account compounds as designed
+    and the Master's profits do not have to be swept every day. Variables (providerVolume, balance) are MetaApi's own."""
+    minimum = FSSO_SCHEDULE[fsso_no].master_min_usd
+    if not minimum:
+        raise ValueError("This FSSO has no Master minimum.")
+    return f"providerVolume * balance / {int(minimum)}"
 
 
 def add_months(start: datetime, months: int) -> datetime:
@@ -217,6 +228,7 @@ BANK_ACCOUNT_REMINDER = ("Please avoid any action that could lead to the closure
 INCOME_SPLITS = {
     "ed": {"gmd": Decimal("62.5"), "ed": Decimal("37.5")},
     "ceo": {"gmd": Decimal("67.5"), "ceo": Decimal("32.5")},
+    "gmd": {"gmd": Decimal("100")},          # a lead that belongs to the GMD: the GMD gets all of it, shared with nobody
 }
 DISBURSEMENT_WEEKDAY = 5                      # Saturday
 DISBURSEMENT_HOUR, DISBURSEMENT_MINUTE = 23, 59
@@ -224,7 +236,7 @@ DISBURSEMENT_HOUR, DISBURSEMENT_MINUTE = 23, 59
 
 def split_income(amount, lead_owner_role: str) -> dict:
     """Split one payment between the GMD and the executive who owns the lead. The cents left over by rounding go to the GMD,
-    so the parts always add up to the amount. [A lead owned by the GMD is not covered by the rules yet.]"""
+    so the parts always add up to the amount."""
     role = lead_owner_role.lower()
     if role not in INCOME_SPLITS:
         raise ValueError("No income-sharing rule for this role.")
@@ -284,6 +296,7 @@ DISQUALIFICATION_REASONS = {
     6: "Guarantor Age: Official records show the Guarantor is under 25 years old.",
     7: "Negative Character Attestation",
     8: "Data Mismatch: Guarantor details do not match Client's input (Final Attempt).",
+    9: "Admission Not Available: We are unable to admit you at this time.",
 }
 
 
@@ -667,8 +680,8 @@ def guarantor_age_discrepancy(claimed_age: int, verified_dob: date, claimed_on: 
 # --- AGE LIMITS, DISQUALIFICATION NOTICES, WAIVERS, FSSO LAUNCH CONSENT ---
 NO_WAIVER_SUFFIX = "There is no waiver privilege for this."
 WAIVER_SUFFIX = "There is a waiver privilege for this. Apply for a waiver and state your reason."
-WAIVER_DIGEST_HOUR = 9               # pending waiver requests go to each line CEO daily from 9am (Lagos)
-WAIVER_GMD_DIGEST_HOUR = 11          # where (and ONLY where) the GMD's final approval is explicitly required, the ED's approvals reach the GMD by 11am
+WAIVER_DIGEST_HOUR = 6               # pending waiver requests go to each line CEO daily from 6am (Lagos)
+WAIVER_GMD_DIGEST_HOUR = 8           # where (and ONLY where) the GMD's final approval is explicitly required, the ED's approvals reach the GMD by 8am
 GMD_FINAL_REQUIRED: set[str] = set()  # rule keys that need the GMD's final approval; none yet. The default is CEO first, ED final.
 CONSENT_THINK_HOURS = 24
 CONSENT_DISQUALIFY_MONTHS = 6
@@ -731,7 +744,7 @@ def consent_next(state: dict | None, answer: bool | None, now: datetime) -> tupl
 
 
 def next_digest_time(now: datetime) -> datetime:
-    """The next 9:00 (Lagos time) at which each line CEO receives their pending waiver requests."""
+    """The next 6:00 (Lagos time) at which each line CEO receives their pending waiver requests."""
     now = now.astimezone(LAGOS)
     today_nine = now.replace(hour=WAIVER_DIGEST_HOUR, minute=0, second=0, microsecond=0)
     return today_nine if now < today_nine else today_nine + timedelta(days=1)
@@ -846,7 +859,7 @@ def remaining_gift(entries, as_of: datetime | None = None) -> Decimal:
 # --- SPECIAL CLASS (FSSO33 to FSSO35), GUARANTORS, REFERRING EXECS, WEEKLY CHECK-IN, ED SCHEDULE ---
 SPECIAL_CLASS = (33, 34, 35)         # a qualifying member may take only ONE of the three
 SPECIAL_DELIVERY_DAYS = 7            # the special-requests team delivers within 7 days of payment
-WAIVER_ED_DIGEST_HOUR = 10           # CEO-approved requests reach the line ED together at 10am (one hour after the CEO's 9am)
+WAIVER_ED_DIGEST_HOUR = 7            # CEO-approved requests reach the line ED together at 7am (one hour after the CEO's 6am)
 
 GUARANTOR_MIN_AGE = 25               # approved guarantors are 25 or older (the client must be 20 or older)
 GUARANTOR_MIN_TELEGRAM_DAYS = 180    # and everyone, guarantor and client, has been on Telegram for at least 6 months
@@ -930,14 +943,14 @@ def checkin_week(moment: datetime) -> tuple[datetime, datetime]:
 
 
 def next_ed_digest_time(now: datetime) -> datetime:
-    """The next 10:00 (Lagos time) at which each line ED receives, as one schedule, the requests their CEOs approved."""
+    """The next 7:00 (Lagos time) at which each line ED receives, as one schedule, the requests their CEOs approved."""
     now = now.astimezone(LAGOS)
     today_ten = now.replace(hour=WAIVER_ED_DIGEST_HOUR, minute=0, second=0, microsecond=0)
     return today_ten if now < today_ten else today_ten + timedelta(days=1)
 
 
 def next_gmd_digest_time(now: datetime) -> datetime:
-    """The next 11:00 (Lagos time) at which the GMD receives, as one schedule, the requests the EDs approved."""
+    """The next 8:00 (Lagos time) at which the GMD receives, as one schedule, the requests the EDs approved."""
     now = now.astimezone(LAGOS)
     today_eleven = now.replace(hour=WAIVER_GMD_DIGEST_HOUR, minute=0, second=0, microsecond=0)
     return today_eleven if now < today_eleven else today_eleven + timedelta(days=1)
@@ -985,7 +998,9 @@ if __name__ == "__main__":
     assert restriction_end(datetime(2026, 12, 15, tzinfo=LAGOS)).date() == date(2027, 6, 15)
     assert funding_timed_out(t0, t0 + timedelta(minutes=60), t0 + timedelta(hours=5)) is False   # exactly 60:00 is on time
     assert is_funded(1, 10) and not is_funded(1, 9.99) and is_funded(11, 100) and not is_funded(11, 99)
-    assert trading_may_commence(50, 50) and trading_may_commence(40, 50) and not trading_may_commence(51, 50)
+    assert trading_may_commence(3, 50) and trading_may_commence(3, 75) and not trading_may_commence(3, 49.99) and trading_may_commence(1, 10)
+    assert not trading_may_commence(33, 10 ** 6)                                                     # the special class has no Master minimum
+    assert copier_scaling_expression(3) == "providerVolume * balance / 50" and copier_scaling_expression(1) == "providerVolume * balance / 10"
     assert remittance_consequence("paid") == "lifetime_ban" and remittance_consequence("vip") == "strip_to_paid"
     assert remittance_consequence("resident") == remittance_consequence("citizen") == "restrict_and_fine"
     assert upgrade_allowed("vip", 400, 1500) is True       # fee N250,000 = $166.67; 200% = $333.33
@@ -1026,8 +1041,9 @@ if __name__ == "__main__":
     assert not guarantee_limit_reached("non_member", 0) and guarantee_limit_reached("non_member", 1) and not guarantee_limit_reached("vip", 5) and guarantee_limit_reached("vip", 6)
     assert split_income(1000, "ed") == {"ed": Decimal("375.00"), "gmd": Decimal("625.00")} and split_income(1000, "ceo") == {"ceo": Decimal("325.00"), "gmd": Decimal("675.00")}
     sp = split_income("33.33", "ceo"); assert sum(sp.values()) == Decimal("33.33") and sp["ceo"] == Decimal("10.83")
+    assert split_income("250.75", "gmd") == {"gmd": Decimal("250.75")}                                # a GMD-owned lead: all to the GMD
     try:
-        split_income(100, "gmd"); raise SystemExit("a GMD-owned lead should not be split yet")
+        split_income(100, "intern"); raise SystemExit("an unknown role should be refused")
     except ValueError:
         pass
     assert next_disbursement(datetime(2026, 12, 4, 10, 0, tzinfo=LAGOS)) == datetime(2026, 12, 5, 23, 59, tzinfo=LAGOS)   # a Friday
@@ -1061,8 +1077,8 @@ if __name__ == "__main__":
     assert consent_next(st2, True, c0 + timedelta(days=30))[0] == "blocked"
     assert consent_next(st2, False, c0 + timedelta(days=200))[0] == "wait"          # the loop starts over
     assert consent_next(None, True, c0)[0] == "proceed"
-    assert next_digest_time(datetime(2026, 11, 4, 8, 0, tzinfo=LAGOS)).hour == 9 and next_digest_time(datetime(2026, 11, 4, 8, 0, tzinfo=LAGOS)).day == 4
-    assert next_digest_time(datetime(2026, 11, 4, 9, 30, tzinfo=LAGOS)).day == 5
+    assert next_digest_time(datetime(2026, 11, 4, 5, 0, tzinfo=LAGOS)).hour == 6 and next_digest_time(datetime(2026, 11, 4, 5, 0, tzinfo=LAGOS)).day == 4
+    assert next_digest_time(datetime(2026, 11, 4, 6, 30, tzinfo=LAGOS)).day == 5
     w = waiver_new(555, "age_requirement_intensive_medicine", "my doctor advised the procedure now", 300, 200, c0, gmd_id=100)
     assert pending_for_ceo([w], 300) == [w] and pending_for_ceo([w], 301) == [] and w["gmd_final"] is False
     assert waiver_decide(w, "ed", True, 200, c0)[0] is False and waiver_decide(w, "gmd", True, 100, c0)[0] is False   # strict order
@@ -1080,7 +1096,7 @@ if __name__ == "__main__":
     ok, _, wg3 = waiver_decide(wg2, "gmd", True, 100, c0); assert wg3["status"] == "approved" and wg3["notify_member"]
     ok, _, wg4 = waiver_decide(wg2, "gmd", False, 100, c0); assert wg4["status"] == "declined_by_gmd"
     GMD_FINAL_REQUIRED.discard("special_rule")
-    assert next_gmd_digest_time(datetime(2026, 11, 4, 10, 30, tzinfo=LAGOS)).hour == 11 and next_gmd_digest_time(datetime(2026, 11, 4, 11, 30, tzinfo=LAGOS)).day == 5
+    assert next_gmd_digest_time(datetime(2026, 11, 4, 7, 30, tzinfo=LAGOS)).hour == 8 and next_gmd_digest_time(datetime(2026, 11, 4, 8, 30, tzinfo=LAGOS)).day == 5
     assert pending_for_ed([w1], 200) == [w1] and pending_for_ed([w1], 201) == [] and pending_for_ed([w], 200) == []
     t = special_activation(555, 33, c0); assert t["status"] == "activated" and t["deliver_by"] == c0 + timedelta(days=7) and AUTO_DEDUCTION_ALLOWED is False
     assert "no waiver privilege" in disqualification_notice("Identity Mismatch.") and "Apply for a waiver" in disqualification_notice("Late.", "remittance_timeout")
@@ -1097,8 +1113,8 @@ if __name__ == "__main__":
     st, en = checkin_week(datetime(2026, 11, 4, 15, 0, tzinfo=LAGOS))                 # a Wednesday
     assert st.date() == date(2026, 11, 1) and (st.hour, st.minute) == (0, 1) and en.date() == date(2026, 11, 7) and (en.hour, en.minute) == (23, 59)
     assert checkin_week(datetime(2026, 11, 8, 0, 30, tzinfo=LAGOS))[0].date() == date(2026, 11, 8)   # Sunday starts a new week
-    assert next_ed_digest_time(datetime(2026, 11, 4, 9, 30, tzinfo=LAGOS)).hour == 10 and next_ed_digest_time(datetime(2026, 11, 4, 9, 30, tzinfo=LAGOS)).day == 4
-    assert next_ed_digest_time(datetime(2026, 11, 4, 10, 30, tzinfo=LAGOS)).day == 5
+    assert next_ed_digest_time(datetime(2026, 11, 4, 6, 30, tzinfo=LAGOS)).hour == 7 and next_ed_digest_time(datetime(2026, 11, 4, 6, 30, tzinfo=LAGOS)).day == 4
+    assert next_ed_digest_time(datetime(2026, 11, 4, 7, 30, tzinfo=LAGOS)).day == 5
     assert requires_exit_acknowledgement(33) and requires_exit_acknowledgement(35) and not requires_exit_acknowledgement(32)
     assert 2 in eligible_fssos(150) and 11 not in eligible_fssos(150) and 11 in eligible_fssos(900)
     assert check_funding_for_fsso(11, 100, 400)[0] is True and check_funding_for_fsso(11, 100, 150)[0] is False

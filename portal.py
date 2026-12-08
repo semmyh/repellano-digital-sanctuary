@@ -27,6 +27,7 @@ log = logging.getLogger("repellano.portal")
 
 # bot.py sets this to an async function(user_id) that runs once when a member finishes all six sections
 on_complete = None
+on_continue = None        # bot.py sets this: runs when a member who has finished taps 'Continue in the chat'
 
 PAUSE_SECONDS = 0  # no pause: the welcome appears the instant the clean sweep ends
 
@@ -85,6 +86,10 @@ async def handoff(bot: Bot, user_id: int, session: dict, is_current) -> None:
         return
     session["to_wipe"] = [msg.message_id]  # so a later /start can wipe it
     session["phase"] = "portal"
+    try:
+        await db.flow_set(user_id, "welcome", msg.message_id)
+    except Exception:
+        log.exception("Could not save the welcome message id")
 
 
 # --- THE PORTAL PAGE (portal.html sits next to this file) ---
@@ -192,6 +197,35 @@ async def api_mark_read(request: web.Request) -> web.Response:
     if completed < content.TOTAL:   # hand over the section that has just been unlocked
         sections[str(completed)] = {"html": content.SECTIONS[completed]["html"]}
     return _json({"enabled": True, "completed": completed, "sections": sections})
+
+
+async def api_continue(request: web.Request) -> web.Response:
+    """The member tapped 'Continue in the chat' on the Thank-you screen. If the next step is not in their chat (for example the first
+    hand-off failed), it is sent again. Safe to call more than once."""
+    user = _member(request)
+    if not user:
+        return _json({"error": "unauthorized"}, 401)
+    if not db.enabled():
+        return _json({"enabled": False})
+    try:
+        anthem_done, completed = await db.member_state(user["id"])
+    except Exception:
+        log.exception("continue failed")
+        return _json({"error": "busy"}, 503)
+    if not anthem_done:
+        return _json({"enabled": True, "gate": "anthem"})
+    if completed < content.TOTAL:
+        return _json({"error": "finish the sections first"}, 409)
+    if on_continue is not None:
+        asyncio.create_task(_run_on_complete_hook(on_continue, user["id"]))
+    return _json({"enabled": True, "ok": True})
+
+
+async def _run_on_complete_hook(hook, user_id: int) -> None:
+    try:
+        await hook(user_id)
+    except Exception:
+        log.exception("continue hook failed for %s", user_id)
 
 
 async def _run_on_complete(user_id: int) -> None:

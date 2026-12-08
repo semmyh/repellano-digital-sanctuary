@@ -79,6 +79,7 @@
     var p = [];
     if (r.username) { p.push("Username: @" + esc(r.username)); }
     if (r.telegram_id) { p.push("Telegram ID: " + esc(r.telegram_id)); }
+    if (r.nin_last4) { p.push("NIN ending " + esc(r.nin_last4)); }
     if (r.first_name) { p.push("Name: " + esc(r.first_name) + " " + esc(r.surname)); }
     return p.join("<br>");
   }
@@ -95,6 +96,7 @@
       "<h2>Add a rule</h2>" +
       '<label for="un">Telegram username</label><input id="un" placeholder="@username" autocapitalize="none" autocomplete="off" spellcheck="false">' +
       '<label for="id">Telegram ID</label><input id="id" inputmode="numeric" placeholder="e.g. 123456789" autocomplete="off">' +
+      '<label for="nn">NIN (11 digits)</label><input id="nn" inputmode="numeric" placeholder="Kept only as a fingerprint" autocomplete="off">' +
       '<div class="row"><div><label for="fn">First name</label><input id="fn" autocomplete="off"></div><div><label for="sn">Surname</label><input id="sn" autocomplete="off"></div></div>' +
       '<label for="nt">Private note (optional)</label><input id="nt" placeholder="Only you can see this" maxlength="500" autocomplete="off">' +
       '<button class="btn" id="add">Lock in this rule</button><div class="msg" id="addmsg" role="alert"></div>' +
@@ -116,9 +118,9 @@
     $("yes").onclick = function () { onYes(); };
   }
   function add() {
-    var body = { username: $("un").value, telegram_id: $("id").value, first_name: $("fn").value, surname: $("sn").value, note: $("nt").value }, msg = $("addmsg");
+    var body = { username: $("un").value, telegram_id: $("id").value, nin: $("nn").value, first_name: $("fn").value, surname: $("sn").value, note: $("nt").value }, msg = $("addmsg");
     msg.className = "msg"; msg.textContent = "";
-    if (!(body.username.trim() || body.telegram_id.trim() || body.first_name.trim() || body.surname.trim())) { msg.className = "msg err"; msg.textContent = "Fill in at least one identifier."; return; }
+    if (!(body.username.trim() || body.telegram_id.trim() || body.nin.trim() || body.first_name.trim() || body.surname.trim())) { msg.className = "msg err"; msg.textContent = "Fill in at least one identifier."; return; }
     ask("<h2 style='margin-top:0'>Lock in this rule?</h2><p>Once locked in, it cannot be edited. The RDS will act on it until you invalidate it.</p>", function () {
       $("yes").disabled = true;
       api("/api/denylist/add", body).then(function (r) {
