@@ -741,7 +741,11 @@ async def start_bot_polling():
 
 
 async def main():
-    await db.init()
+    try:
+        await db.init()
+    except db.DatabaseUnavailable as e:
+        log.critical("STOPPING: %s", e)
+        raise SystemExit(1)                              # Render shows the deploy as failed and keeps the previous version running
     log.info("RDS version %s", version.VERSION)
     if not os.getenv("DENYLIST_PEPPER", "").strip():
         log.warning("DENYLIST_PEPPER is not set: saved NIN fingerprints will stop matching if BOT_TOKEN ever changes. Set it once on Render and never change it.")

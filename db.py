@@ -785,29 +785,45 @@ def enabled() -> bool:
     return _backend.enabled
 
 
+class DatabaseUnavailable(RuntimeError):
+    """DATABASE_URL is set but the database cannot be used. The bot must not run half-blind, so it stops with a clear message."""
+
+
+CONNECT_TRIES, CONNECT_WAIT_SECONDS = 4, 5
+
+
 async def init() -> None:
-    """Connect to the database (if configured) and create the tables."""
+    """Connect to the database and create the tables.
+    No DATABASE_URL at all: the bot runs in memory (testing only) and says so.
+    DATABASE_URL set but the 'asyncpg' package missing, or the database unreachable after a few tries: raises DatabaseUnavailable,
+    so the deploy fails loudly instead of running without member records (where steps such as 'Continue in the chat' cannot work)."""
     global _backend
     dsn = os.getenv("DATABASE_URL", "").strip()
     if not dsn:
-        log.info("DATABASE_URL not set: member records are switched off.")
+        log.warning("DATABASE_URL not set: running in MEMORY-ONLY test mode. Nothing is saved and some steps will not work.")
         return
     if asyncpg is None:
-        log.error("DATABASE_URL is set but the 'asyncpg' package is missing. Add 'asyncpg' to requirements.txt.")
-        return
-    try:
-        pool = await asyncpg.create_pool(
-            _clean_dsn(dsn), min_size=1, max_size=5, timeout=30, command_timeout=20,
-            statement_cache_size=0,                 # works with Neon's pooled connections
-            max_inactive_connection_lifetime=30,    # drop idle connections before Neon suspends
-        )
-        async with pool.acquire() as con:
-            for statement in SCHEMA:
-                await con.execute(statement)
-        _backend = PgBackend(pool)
-        log.info("Database connected: member records are ON.")
-    except Exception:
-        log.exception("Could not connect to the database; continuing without member records.")
+        raise DatabaseUnavailable("DATABASE_URL is set but the 'asyncpg' package is not installed. Add the line 'asyncpg' to requirements.txt and redeploy.")
+    last = None
+    for attempt in range(1, CONNECT_TRIES + 1):
+        try:
+            pool = await asyncpg.create_pool(
+                _clean_dsn(dsn), min_size=1, max_size=5, timeout=30, command_timeout=20,
+                statement_cache_size=0,                 # works with Neon's pooled connections
+                max_inactive_connection_lifetime=30,    # drop idle connections before Neon suspends
+            )
+            async with pool.acquire() as con:
+                for statement in SCHEMA:
+                    await con.execute(statement)
+            _backend = PgBackend(pool)
+            log.info("Database connected: member records are ON.")
+            return
+        except Exception as e:
+            last = e
+            log.warning("Database connection attempt %d of %d failed: %s", attempt, CONNECT_TRIES, e)
+            if attempt < CONNECT_TRIES:
+                await asyncio.sleep(CONNECT_WAIT_SECONDS)
+    raise DatabaseUnavailable(f"DATABASE_URL is set but the database could not be reached or prepared after {CONNECT_TRIES} tries ({last}). Check the DATABASE_URL value and that the database is running.")
 
 
 # ---------------------------------------------------------------- public helpers

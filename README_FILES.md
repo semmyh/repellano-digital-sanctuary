@@ -1,4 +1,4 @@
-# Repellano Digital Sanctuary (RDS) - file guide (release 2026-12-12d)
+# Repellano Digital Sanctuary (RDS) - file guide (release 2026-12-14a)
 
 Put every file in ONE folder (next to bot.py), commit and push; Render redeploys by itself. version.py needs no editing: it builds its label from Render's commit id.
 
@@ -9,6 +9,16 @@ Put every file in ONE folder (next to bot.py), commit and push; Render redeploys
 - vault.py          AES-256 vault for NINs and photo tokens (needs VAULT_KEY)
 - otp.py, emailer.py   the email code at T&C signing (switched on by OTP_REQUIRED=1)
 - fraud_job.py, fsso2_service.py, fsso2_bank.py   from the earlier releases
+
+## New in 14a: the bot refuses to start without its database (db.py and bot.py only)
+If DATABASE_URL is set but 'asyncpg' is missing, or the database cannot be reached after 4 tries (5 seconds apart), the bot stops with a clear
+"STOPPING: ..." message and Render shows the deploy as failed, instead of running without member records. With no DATABASE_URL at all it
+still starts, in a clearly labelled memory-only test mode.
+
+## New in 13a: the Continue-in-the-chat hand-off (bot.py and terms.py only)
+Replace just these two files. The hand-off now: (1) runs the full clean sweep, (2) neutralises any remembered message Telegram refuses to delete
+(older than 48 hours), (3) sends the step the member is really at (Terms, Onboarding, the Agreements, or an all-clear). Look in the Render log for
+"Continue tapped by ...", "Sweep done for ...", "Hand-off for ... finished: sent the ... step".
 
 ## New in 12d: the Mutual Service Level Agreements (Part 14) and broker setup
 - msla.py, msla_content.py, msla_web.py, msla.html   the three-section reader, unlocked one at a time, ending in "I Accept & Complete Onboarding Check"
