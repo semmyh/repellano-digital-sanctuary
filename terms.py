@@ -300,6 +300,11 @@ async def finish(bot: Bot, user_id: int, session: dict, record: dict) -> None:
         session["phase"] = "denied"
         session["to_wipe"] = [msg.message_id]
         return
+    await profiling_step(bot, user_id, session)
+
+
+async def profiling_step(bot: Bot, user_id: int, session: dict) -> None:
+    """Sends the 'open the onboarding wizard' step and remembers it for the next clean sweep."""
     import profiling
     url, markup, text = profiling.onboarding_url(), None, PROFILING_TEXT
     if url.startswith("https://"):
@@ -310,3 +315,7 @@ async def finish(bot: Bot, user_id: int, session: dict, record: dict) -> None:
     msg = await bot.send_message(chat_id=user_id, text=text, reply_markup=markup, parse_mode=ParseMode.HTML)
     session["phase"] = "profiling"
     session["to_wipe"] = [msg.message_id]
+    try:
+        await db.flow_set(user_id, "profiling_step", msg.message_id)
+    except Exception:
+        log.exception("Could not save the onboarding step message id")

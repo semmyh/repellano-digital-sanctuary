@@ -601,39 +601,79 @@ async def on_checkin(cb: CallbackQuery) -> None:
 _terms_locks: dict[int, asyncio.Lock] = {}
 
 
+STALE_NOTE = "✅ Introduction to RNL completed."
+
+
+async def retire_stale(chat_id: int, ids: list[int]) -> int:
+    """Telegram will not let a bot delete a message older than 48 hours. For any remembered message that survived the sweep, remove its
+    button and replace its text with a plain note, so it can no longer be tapped. A message that was already deleted is simply skipped."""
+    done = 0
+    for mid in sorted(set(i for i in ids if i)):
+        try:
+            await bot.edit_message_text(chat_id=chat_id, message_id=mid, text=STALE_NOTE, reply_markup=None, parse_mode=None)
+            done += 1
+        except Exception:
+            pass                                          # already deleted (the normal case), or not editable
+    return done
+
+
+async def next_step(user_id: int, session: dict) -> str:
+    """Sends whichever step this member is really at: Terms, Onboarding, the Agreements, or an all-clear. Returns its name."""
+    data = terms_text.load()
+    signed = bool(db.enabled() and data["sha"] and await db.terms_acceptance(user_id, data["sha"]))
+    if not signed:
+        await terms.start(bot, user_id, session)
+        return "terms"
+    prof = await db.doc_get("profile", user_id)
+    if prof and prof.get("status") == "approved":
+        if (await db.doc_get("msla", user_id) or {}).get("accepted"):
+            msg = await bot.send_message(chat_id=user_id, text="✅ You have completed onboarding. The FSSO hub will appear here shortly.", parse_mode=None)
+            session["to_wipe"] = [msg.message_id]
+            return "all_done"
+        await msla.start(bot, user_id)
+        return "msla"
+    await terms.profiling_step(bot, user_id, session)
+    return "onboarding"
+
+
 async def ensure_terms_step(user_id: int) -> None:
-    """Runs only when the member taps 'Continue in the chat'. 1) The welcome (and any earlier copy of this step) is swept clean FIRST,
-    2) the Terms and Conditions step replaces it. A per-member lock makes a double tap harmless and lets a failure be retried at once."""
+    """Runs only when the member taps 'Continue in the chat'.
+    1) The Welcome message is swept away FIRST (the full clean sweep, then a plain note on any message Telegram refuses to delete).
+    2) The step the member is really at replaces it: the Terms button for a member who has not signed yet.
+    A per-member lock makes a double tap harmless, and a failure restores the Welcome so the member is never stranded."""
     lock = _terms_locks.setdefault(user_id, asyncio.Lock())
     if lock.locked():
-        return                                           # a hand-off is already running for this member
+        log.info("Continue tapped by %s while a hand-off is already running; ignored", user_id)
+        return
     async with lock:
-        data = terms_text.load()
-        if db.enabled() and data["sha"] and await db.terms_acceptance(user_id, data["sha"]):
-            return                                       # already signed: nothing to send
+        log.info("Continue tapped by %s: hand-off started", user_id)
         session = USER_SESSIONS.get(user_id)
         if session is None:                              # the bot was restarted since the Anthem
             session = new_session()
             USER_SESSIONS[user_id] = session
-        old_ids = [i for i in session.get("to_wipe", []) if i]
+        remembered = [i for i in session.get("to_wipe", []) if i]
         try:
-            old_ids += [i for i in (await db.flow_ids(user_id)).values() if i not in old_ids]
+            remembered += [i for i in (await db.flow_ids(user_id)).values() if i and i not in remembered]
             await db.flow_clear(user_id)
         except Exception:
-            log.exception("Could not read the saved step messages")
-        session["to_wipe"] = []
-        if old_ids:
-            await delete_messages_safe(user_id, old_ids)     # 1. the welcome is swept FIRST
+            log.exception("Could not read the saved step messages for %s", user_id)
+        session["to_wipe"] = list(remembered)
         try:
-            await terms.start(bot, user_id, session)         # 2. then the Terms step replaces it
+            await total_sweep(user_id, session)              # 1. the Welcome is swept FIRST
         except Exception:
-            log.exception("Terms step failed for %s; restoring the welcome so the member is not stranded", user_id)
+            log.exception("Clean sweep failed for %s", user_id)
+        retired = await retire_stale(user_id, remembered)
+        log.info("Sweep done for %s: %d remembered message(s), %d too old to delete and neutralised", user_id, len(remembered), retired)
+        try:
+            step = await next_step(user_id, session)         # 2. then the right next step replaces it
+        except Exception:
+            log.exception("Next step failed for %s; restoring the Welcome so the member is not stranded", user_id)
             await portal.handoff(bot, user_id, session, lambda: True)
             return
-        log.info("Terms and Conditions step sent to user %s", user_id)
+        log.info("Hand-off for %s finished: sent the %s step", user_id, step)
 
 
-portal.on_complete = None            # the Terms step is sent only when the member taps 'Continue in the chat'
+portal.on_complete = None            # the next step is sent only when the member taps 'Continue in the chat'
 portal.on_continue = ensure_terms_step
 
 
