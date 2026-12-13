@@ -1,0 +1,128 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#05201b">
+<script>
+(function () {
+  function post(type, data) {
+    try {
+      if (window.TelegramWebviewProxy && window.TelegramWebviewProxy.postEvent) { window.TelegramWebviewProxy.postEvent(type, JSON.stringify(data || {})); }
+      else if (window.external && "notify" in window.external) { window.external.notify(JSON.stringify({ eventType: type, eventData: data || {} })); }
+      else if (window.parent && window.parent !== window) { window.parent.postMessage(JSON.stringify({ eventType: type, eventData: data || {} }), "*"); }
+    } catch (e) {}
+  }
+  post("web_app_ready"); post("web_app_expand");
+})();
+</script>
+<title>Mutual Service Level Agreements</title>
+<script async src="https://telegram.org/js/telegram-web-app.js"></script>
+<style>
+  :root { --night: #05201b; --moss: #0b3a2f; --moss-line: #1b5b4a; --ivory: #f3eee1; --sage: #a9c2b6; --amber: #f5b94a; --red: #ff9d8a;
+    --serif: "Fraunces", Georgia, serif; --sans: "Figtree", system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif;
+    --safe-top: max(env(safe-area-inset-top, 0px), var(--tg-content-safe-area-inset-top, 0px)); --safe-bottom: max(env(safe-area-inset-bottom, 0px), var(--tg-safe-area-inset-bottom, 0px)); }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; min-height: 100%; background: var(--night); color: var(--ivory); }
+  body { font: 400 16px/1.55 var(--sans); background: radial-gradient(120% 60% at 50% -10%, #0f4a3a 0%, rgba(15,74,58,0) 60%), var(--night); }
+  button, input, textarea { font: inherit; color: inherit; }
+  [hidden] { display: none !important; }
+  main { max-width: 600px; margin: 0 auto; padding: calc(var(--safe-top) + 18px) 20px calc(var(--safe-bottom) + 40px); }
+  h1 { margin: 0 0 6px; font: 650 27px/1.15 var(--serif); }
+  h2 { margin: 28px 0 10px; font: 650 19px/1.25 var(--serif); color: var(--amber); }
+  p { margin: 0 0 12px; } .muted { color: var(--sage); font-size: 14.5px; }
+  label { display: block; margin: 14px 0 5px; font-weight: 600; }
+  input, textarea { width: 100%; padding: 12px 14px; background: var(--moss); border: 1px solid var(--moss-line); border-radius: 12px; }
+  input:focus, textarea:focus { outline: 2px solid var(--amber); outline-offset: 2px; }
+  .row { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+  .btn { width: 100%; margin-top: 18px; padding: 14px; border: 0; border-radius: 13px; background: var(--amber); color: #2b1c00; font-weight: 650; font-size: 16.5px; cursor: pointer; }
+  .btn.small { width: auto; margin: 10px 0 0; padding: 9px 16px; font-size: 14.5px; background: none; border: 1px solid var(--red); color: var(--red); }
+  .btn:disabled { opacity: .5; }
+  .msg { min-height: 22px; margin-top: 10px; font-size: 15px; } .msg.err { color: var(--red); } .msg.ok { color: #9fe0b5; }
+  .card { margin: 0 0 10px; padding: 13px 15px; background: var(--moss); border: 1px solid var(--moss-line); border-radius: 14px; }
+  .card.off { opacity: .6; } .card b { font-weight: 600; } .card small { display: block; color: var(--sage); }
+  .badge { float: right; font-size: 12.5px; padding: 2px 9px; border-radius: 99px; border: 1px solid var(--amber); color: var(--amber); }
+  .badge.off { border-color: var(--sage); color: var(--sage); }
+  .modal { position: fixed; inset: 0; display: grid; place-items: center; padding: 20px; background: rgba(2,12,10,.8); z-index: 20; }
+  .modal > div { width: 100%; max-width: 440px; padding: 20px; background: #082d25; border: 1px solid var(--amber); border-radius: 16px; }
+  .modal .two { display: flex; gap: 10px; } .modal .two .btn { margin-top: 14px; }
+  .btn.ghost { background: none; color: var(--ivory); border: 1px solid var(--moss-line); }
+  .btn.ghost { background: none; color: var(--ivory); border: 1px solid var(--moss-line); }
+  .toc { display: block; width: 100%; text-align: left; margin: 0 0 10px; padding: 14px 16px; background: var(--moss); border: 1px solid var(--moss-line); border-radius: 14px; cursor: pointer; }
+  .toc.locked { opacity: .5; } .toc small { display: block; color: var(--sage); }
+  .path { margin: 0 0 14px; padding-left: 22px; } .path li { margin: 0 0 10px; }
+</style>
+</head>
+<body>
+<main id="m"><p class="muted">Loading…</p></main>
+<script>
+(function () {
+  "use strict";
+  var tg = window.Telegram && window.Telegram.WebApp;
+  try { if (tg) { tg.ready(); tg.expand(); } } catch (e) {}
+  var m = document.getElementById("m"), S = null, seen = false;
+  function getInitData() { var d = tg && tg.initData; if (d) { return d; } try { return new URLSearchParams(location.hash.slice(1)).get("tgWebAppData") || ""; } catch (e) { return ""; } }
+  function api(path, body) {
+    var o = { headers: { "X-Telegram-Init-Data": getInitData() } };
+    if (body !== undefined) { o.method = "POST"; o.headers["Content-Type"] = "application/json"; o.body = JSON.stringify(body); }
+    return fetch(path, o).then(function (r) { return r.json().catch(function () { return {}; }).then(function (d) { return { status: r.status, data: d }; }); });
+  }
+  function esc(s) { return String(s == null ? "" : s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;"); }
+  function $(id) { return document.getElementById(id); }
+  function notice(h, t, label, fn) { m.innerHTML = "<h1>" + esc(h) + "</h1><p>" + esc(t) + "</p>" + (label ? '<button class="btn" id="go">' + esc(label) + "</button>" : ""); if (label) { $("go").onclick = fn; } }
+  function close() { try { if (tg && tg.close) { tg.close(); } } catch (e) {} }
+  function bad(r) {
+    if (r.status === 401) { notice("Open this inside Telegram", "Please open this page from the button in your chat with the Repellano bot."); return true; }
+    if (r.data && r.data.gate) { notice("One step first", "Please finish Lead Profiling and Onboarding first."); return true; }
+    return false;
+  }
+  function load() {
+    api("/api/msla/state").then(function (r) {
+      if (bad(r)) { return; }
+      if (r.status !== 200) { return notice("Connection problem", "Please try again.", "Try again", load); }
+      S = r.data;
+      if (S.accepted) { return notice("Onboarding check complete", "You have permanent access to the FSSO hub. It will appear in your chat shortly.", "Close", close); }
+      seen ? toc() : welcome();
+    }).catch(function () { notice("Connection problem", "Please check your connection and try again.", "Try again", load); });
+  }
+  function welcome() {
+    m.innerHTML = "<h1>Mutual Service Level Agreements</h1><p>What we promise you, and what we expect from you. Please take your time.</p><button class=\"btn\" id=\"go\">Enter Hub</button>";
+    $("go").onclick = function () { seen = true; toc(); };
+  }
+  function toc() {
+    var rows = S.titles.map(function (t, i) {
+      var open = i <= Math.min(S.completed, S.total - 1);
+      return '<button class="toc' + (open ? "" : " locked") + '" data-i="' + i + '"><b>Section ' + (i + 1) + ": " + esc(t) + "</b><small>" + (open ? (i < S.completed ? "Read" : "Ready to read") : "Locked") + "</small></button>";
+    }).join("");
+    m.innerHTML = "<h1>Table of contents</h1>" + rows;
+    Array.prototype.forEach.call(m.querySelectorAll(".toc"), function (b) {
+      b.onclick = function () { var i = parseInt(b.getAttribute("data-i"), 10), furthest = Math.min(S.completed, S.total - 1); section(i <= furthest ? i : furthest); };   // a locked tap goes to the furthest unlocked stage
+    });
+  }
+  function section(i) {
+    var s = S.sections[String(i)]; if (!s) { return toc(); }
+    var last = i === S.total - 1;
+    m.innerHTML = "<h1>" + esc(s.title) + "</h1>" + s.html + '<div class="msg" id="msg" role="alert" style="color:var(--red)"></div>' +
+      '<button class="btn" id="go">' + (last ? "I Accept &amp; Complete Onboarding Check" : "Return to Table of Contents") + "</button>" + (last ? '<button class="btn ghost" id="back">Return to Table of Contents</button>' : "");
+    $("go").onclick = function () {
+      $("go").disabled = true;
+      if (last) {
+        api("/api/msla/accept", {}).then(function (r) { if (bad(r)) { return; } if (r.status !== 200) { $("go").disabled = false; $("msg").textContent = r.data.error || "Something went wrong."; return; } load(); })
+          .catch(function () { $("go").disabled = false; $("msg").textContent = "Connection problem. Please try again."; });
+        return;
+      }
+      api("/api/msla/read", { section: i }).then(function (r) {
+        if (bad(r)) { return; }
+        if (r.status === 200 || r.status === 409) { S.completed = r.data.completed; S.sections = r.data.sections; return toc(); }
+        $("go").disabled = false; $("msg").textContent = "Something went wrong. Please try again.";
+      }).catch(function () { $("go").disabled = false; $("msg").textContent = "Connection problem. Please try again."; });
+    };
+    if (last) { $("back").onclick = toc; }
+  }
+  var started = false;
+  function go() { if (started) { return; } started = true; load(); }
+  if (getInitData()) { go(); } else { setTimeout(go, 700); }
+})();
+</script>
+</body>
+</html>

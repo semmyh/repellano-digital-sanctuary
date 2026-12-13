@@ -223,7 +223,8 @@ BANK_ACCOUNT_REMINDER = ("Please avoid any action that could lead to the closure
 
 
 # --- EXECUTIVE INCOME SHARING AND WEEKLY DISBURSEMENT ---
-# All income (profit sharing, Admin Fees and Renewal Fees) is shared between the GMD and the executive the lead belongs to
+# All income (profit sharing, Admin Fees and Renewal Fees) is shared between the GMD and the executive the lead belongs to,
+# EXCEPT the Admin Fees of FSSO33 to FSSO35 (see SHAREABLE_ADMIN_FEE_PCT below), which are only partly shared.
 # (the referred executive, or the one assigned by the round robin).
 INCOME_SPLITS = {
     "ed": {"gmd": Decimal("62.5"), "ed": Decimal("37.5")},
@@ -244,6 +245,22 @@ def split_income(amount, lead_owner_role: str) -> dict:
     parts = {k: _money(total * pct / 100) for k, pct in INCOME_SPLITS[role].items() if k != "gmd"}
     parts["gmd"] = total - sum(parts.values())
     return parts
+
+
+# Only 30% of the Admin Fee for FSSO33, FSSO34 and FSSO35 (the Last Destination Category) is shared between the GMD and the linked
+# or assigned executive (ED or CEO). The balance is used to deliver the specific service the Admin Fee paid for. This overrides the general rule.
+SHAREABLE_ADMIN_FEE_PCT = {33: Decimal("30"), 34: Decimal("30"), 35: Decimal("30")}
+
+
+def split_admin_fee(amount, lead_owner_role: str, fsso_no: int) -> dict:
+    """Splits one Admin Fee. For FSSO33 to FSSO35 only the shareable part is split between the GMD and the executive; the rest is
+    'service_delivery'. For every other FSSO the whole fee is split and 'service_delivery' is zero. The parts always add up to the amount."""
+    total = _money(amount)
+    pct = SHAREABLE_ADMIN_FEE_PCT.get(fsso_no)
+    if pct is None:
+        return dict(split_income(total, lead_owner_role), service_delivery=Decimal("0.00"))
+    shareable = _money(total * pct / 100)
+    return dict(split_income(shareable, lead_owner_role), service_delivery=total - shareable)
 
 
 def next_disbursement(now: datetime) -> datetime:
@@ -1041,6 +1058,9 @@ if __name__ == "__main__":
     assert not guarantee_limit_reached("non_member", 0) and guarantee_limit_reached("non_member", 1) and not guarantee_limit_reached("vip", 5) and guarantee_limit_reached("vip", 6)
     assert split_income(1000, "ed") == {"ed": Decimal("375.00"), "gmd": Decimal("625.00")} and split_income(1000, "ceo") == {"ceo": Decimal("325.00"), "gmd": Decimal("675.00")}
     sp = split_income("33.33", "ceo"); assert sum(sp.values()) == Decimal("33.33") and sp["ceo"] == Decimal("10.83")
+    sa = split_admin_fee(1000, "ed", 33); assert sa == {"ed": Decimal("112.50"), "gmd": Decimal("187.50"), "service_delivery": Decimal("700.00")}
+    assert split_admin_fee(1000, "ceo", 35)["service_delivery"] == Decimal("700.00") and sum(split_admin_fee("33.33", "ceo", 34).values()) == Decimal("33.33")
+    assert split_admin_fee(1000, "ed", 5) == {"ed": Decimal("375.00"), "gmd": Decimal("625.00"), "service_delivery": Decimal("0.00")}
     assert split_income("250.75", "gmd") == {"gmd": Decimal("250.75")}                                # a GMD-owned lead: all to the GMD
     try:
         split_income(100, "intern"); raise SystemExit("an unknown role should be refused")

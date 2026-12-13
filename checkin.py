@@ -72,6 +72,8 @@ async def run_membership_scan(bot: Bot, chat_id: int, now: datetime, admin_ids=(
     if invite_link:
         ask += f"\n{invite_link}"
     for uid in found["out"]:
+        if await db.mark_job(f"nic:{uid}:{local.strftime('%G-%V')}"):         # at most one signal per member per week
+            await db.log_event(uid, "not_in_community", local.date().isoformat())
         try:
             await bot.send_message(chat_id=uid, text=ask, parse_mode=None)
         except Exception as e:
@@ -110,6 +112,7 @@ async def run_once(bot: Bot, chat_id: int, now: datetime, admin_ids=(), invite_l
         ids = await db.missing_checkin_ids(start - timedelta(days=7), prev_week)
         sent = 0
         for uid in ids:
+            await db.log_event(uid, "missed_checkin", prev_week.isoformat())      # counted (lightly) by the fraud scan
             try:
                 await bot.send_message(chat_id=uid, text=REMINDER_TEXT, parse_mode=None)
                 sent += 1

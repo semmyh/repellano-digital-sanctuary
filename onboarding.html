@@ -1,0 +1,208 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#05201b">
+<script>
+(function () {
+  function post(type, data) {
+    try {
+      if (window.TelegramWebviewProxy && window.TelegramWebviewProxy.postEvent) { window.TelegramWebviewProxy.postEvent(type, JSON.stringify(data || {})); }
+      else if (window.external && "notify" in window.external) { window.external.notify(JSON.stringify({ eventType: type, eventData: data || {} })); }
+      else if (window.parent && window.parent !== window) { window.parent.postMessage(JSON.stringify({ eventType: type, eventData: data || {} }), "*"); }
+    } catch (e) {}
+  }
+  post("web_app_ready"); post("web_app_expand");
+})();
+</script>
+<title>Lead Profiling</title>
+<script async src="https://telegram.org/js/telegram-web-app.js"></script>
+<style>
+  :root { --night: #05201b; --moss: #0b3a2f; --moss-line: #1b5b4a; --ivory: #f3eee1; --sage: #a9c2b6; --amber: #f5b94a; --red: #ff9d8a;
+    --serif: "Fraunces", Georgia, serif; --sans: "Figtree", system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif;
+    --safe-top: max(env(safe-area-inset-top, 0px), var(--tg-content-safe-area-inset-top, 0px)); --safe-bottom: max(env(safe-area-inset-bottom, 0px), var(--tg-safe-area-inset-bottom, 0px)); }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; min-height: 100%; background: var(--night); color: var(--ivory); }
+  body { font: 400 16px/1.55 var(--sans); background: radial-gradient(120% 60% at 50% -10%, #0f4a3a 0%, rgba(15,74,58,0) 60%), var(--night); }
+  button, input, textarea { font: inherit; color: inherit; }
+  [hidden] { display: none !important; }
+  main { max-width: 600px; margin: 0 auto; padding: calc(var(--safe-top) + 18px) 20px calc(var(--safe-bottom) + 40px); }
+  h1 { margin: 0 0 6px; font: 650 27px/1.15 var(--serif); }
+  h2 { margin: 28px 0 10px; font: 650 19px/1.25 var(--serif); color: var(--amber); }
+  p { margin: 0 0 12px; } .muted { color: var(--sage); font-size: 14.5px; }
+  label { display: block; margin: 14px 0 5px; font-weight: 600; }
+  input, textarea { width: 100%; padding: 12px 14px; background: var(--moss); border: 1px solid var(--moss-line); border-radius: 12px; }
+  input:focus, textarea:focus { outline: 2px solid var(--amber); outline-offset: 2px; }
+  .row { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+  .btn { width: 100%; margin-top: 18px; padding: 14px; border: 0; border-radius: 13px; background: var(--amber); color: #2b1c00; font-weight: 650; font-size: 16.5px; cursor: pointer; }
+  .btn.small { width: auto; margin: 10px 0 0; padding: 9px 16px; font-size: 14.5px; background: none; border: 1px solid var(--red); color: var(--red); }
+  .btn:disabled { opacity: .5; }
+  .msg { min-height: 22px; margin-top: 10px; font-size: 15px; } .msg.err { color: var(--red); } .msg.ok { color: #9fe0b5; }
+  .card { margin: 0 0 10px; padding: 13px 15px; background: var(--moss); border: 1px solid var(--moss-line); border-radius: 14px; }
+  .card.off { opacity: .6; } .card b { font-weight: 600; } .card small { display: block; color: var(--sage); }
+  .badge { float: right; font-size: 12.5px; padding: 2px 9px; border-radius: 99px; border: 1px solid var(--amber); color: var(--amber); }
+  .badge.off { border-color: var(--sage); color: var(--sage); }
+  .modal { position: fixed; inset: 0; display: grid; place-items: center; padding: 20px; background: rgba(2,12,10,.8); z-index: 20; }
+  .modal > div { width: 100%; max-width: 440px; padding: 20px; background: #082d25; border: 1px solid var(--amber); border-radius: 16px; }
+  .modal .two { display: flex; gap: 10px; } .modal .two .btn { margin-top: 14px; }
+  .btn.ghost { background: none; color: var(--ivory); border: 1px solid var(--moss-line); }
+  select { width: 100%; padding: 12px 14px; background: var(--moss); border: 1px solid var(--moss-line); border-radius: 12px; }
+  .btn.ghost { background: none; color: var(--ivory); border: 1px solid var(--moss-line); }
+  .box { padding: 14px 16px; background: var(--moss); border: 1px solid var(--moss-line); border-radius: 14px; margin: 14px 0; word-break: break-all; }
+  .steps { display: flex; gap: 6px; margin: 4px 0 16px; } .steps i { flex: 1; height: 5px; border-radius: 3px; background: var(--moss-line); } .steps i.on { background: var(--amber); }
+</style>
+</head>
+<body>
+<main id="m"><p class="muted">Loading…</p></main>
+<script>
+(function () {
+  "use strict";
+  var tg = window.Telegram && window.Telegram.WebApp;
+  try { if (tg) { tg.ready(); tg.expand(); } } catch (e) {}
+  var m = document.getElementById("m"), G = new URLSearchParams(location.search).get("g") || "";
+  function getInitData() { var d = tg && tg.initData; if (d) { return d; } try { return new URLSearchParams(location.hash.slice(1)).get("tgWebAppData") || ""; } catch (e) { return ""; } }
+  function api(path, body) {
+    var o = { headers: { "X-Telegram-Init-Data": getInitData() } };
+    if (body) { o.method = "POST"; o.headers["Content-Type"] = "application/json"; o.body = JSON.stringify(body); }
+    return fetch(path, o).then(function (r) { return r.json().catch(function () { return {}; }).then(function (d) { return { status: r.status, data: d }; }); });
+  }
+  function esc(s) { return String(s == null ? "" : s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;"); }
+  function $(id) { return document.getElementById(id); }
+  function msg(t, ok) { var e = $("msg"); if (e) { e.className = "msg " + (ok ? "ok" : "err"); e.textContent = t || ""; } }
+  function notice(h, t, label, fn) { m.innerHTML = "<h1>" + esc(h) + "</h1><p>" + esc(t).replace(/\n/g, "<br>") + "</p>" + (label ? '<button class="btn" id="go">' + esc(label) + "</button>" : ""); if (label) { $("go").onclick = fn; } }
+  function steps(n) { return '<div class="steps">' + [1, 2, 3, 4, 5, 6].map(function (i) { return "<i" + (i <= n ? ' class="on"' : "") + "></i>"; }).join("") + "</div>"; }
+  function busy(on, label) { var b = $("go"); if (b) { b.disabled = on; if (label) { b.textContent = label; } } }
+
+  /* ---- the answer to any call: show what the server says to do next ---- */
+  function handle(r) {
+    var d = r.data || {};
+    if (r.status === 401) { return notice("Open this inside Telegram", "Please open this page from the button in your chat with the Repellano bot."); }
+    if (d.gate) { return notice("One step first", d.gate === "terms" ? "Please sign the Terms and Conditions first." : d.gate === "portal" ? "Please finish the Corporate Portal first." : "Please start with the Anthem in your chat."); }
+    if (d.pending) { return notice("Not available yet", d.pending, "Try again", member); }
+    return false;
+  }
+
+  /* ---- the member ---- */
+  function member() {
+    api("/api/onboarding/state").then(function (r) { if (handle(r) !== false) { return; } show(r.data); }).catch(function () { notice("Connection problem", "Please check your connection and try again.", "Try again", member); });
+  }
+  function show(v) {
+    if (v.status === "disqualified") { return notice("Disqualified", v.reason + (v.until ? "\n\nYou may return after " + String(v.until).slice(0, 10) + "." : ""), "Close", close); }
+    if (v.status === "approved") { return notice("Approved", "Your application is approved. Your next step, the Mutual Service Level Agreements, will appear in your chat shortly.", "Close", close); }
+    if (v.status === "awaiting_guarantor") { return waiting(v); }
+    if (v.status === "guarantor_failed") { return gate3(v, v.fail || "Your guarantor could not be verified. Please give another guarantor."); }
+    if (v.gate === 1) { return gate1(v); }
+    if (v.gate === 2) { return gate2(v); }
+    gate3(v);
+  }
+  function close() { try { if (tg && tg.close) { tg.close(); } } catch (e) {} }
+
+  function gate1() {
+    m.innerHTML = steps(1) + "<h1>Your account and photo</h1><p>First we check your Telegram account. Then please delete your old profile picture and take a fresh photo of your face.</p>" +
+      '<label for="ph">Take a photo</label><input id="ph" type="file" accept="image/*" capture="user"><div class="msg" id="msg" role="alert"></div><button class="btn" id="go">Continue</button>';
+    $("go").onclick = function () {
+      var f = $("ph").files && $("ph").files[0]; if (!f) { return msg("Please take a photo of your face first."); }
+      busy(true, "Checking…"); msg("");
+      shrink(f, function (b64) {
+        api("/api/onboarding/gate1", { photo: b64 }).then(function (r) { if (handle(r) !== false) { return; } if (r.status !== 200) { busy(false, "Continue"); return msg(r.data.error || "Something went wrong."); } show(r.data); })
+          .catch(function () { busy(false, "Continue"); msg("Connection problem. Please try again."); });
+      });
+    };
+  }
+  function shrink(file, done) {
+    var img = new Image(), url = URL.createObjectURL(file);
+    img.onload = function () {
+      var s = Math.min(1, 900 / Math.max(img.width, img.height)), c = document.createElement("canvas"); c.width = Math.round(img.width * s); c.height = Math.round(img.height * s);
+      c.getContext("2d").drawImage(img, 0, 0, c.width, c.height); URL.revokeObjectURL(url); done(c.toDataURL("image/jpeg", 0.85).split(",")[1]);
+    };
+    img.onerror = function () { busy(false, "Continue"); msg("That photo could not be read. Please try again."); };
+    img.src = url;
+  }
+
+  function gate2(v) {
+    var opts = (v.executives || ["NONE"]).map(function (c) { return "<option value='" + esc(c) + "'>" + esc(c === "NONE" ? "NONE (assign me one)" : c) + "</option>"; }).join("");
+    m.innerHTML = steps(2) + "<h1>About you</h1>" +
+      '<label for="fn">Full name</label><input id="fn" autocomplete="off">' +
+      '<label for="em">Email (the one you signed the Terms with)</label><input id="em" type="email" autocomplete="off">' +
+      '<label for="db">Date of birth</label><input id="db" type="date">' +
+      '<label for="nn">NIN (11 digits)</label><input id="nn" inputmode="numeric" autocomplete="off">' +
+      '<label for="ex">Referring executive</label><select id="ex">' + opts + "</select>" +
+      '<div class="msg" id="msg" role="alert"></div><button class="btn" id="go">Verify and continue</button>';
+    $("go").onclick = function () {
+      busy(true, "Verifying…"); msg("");
+      api("/api/onboarding/gate2", { full_name: $("fn").value, email: $("em").value, dob: $("db").value, nin: $("nn").value, executive: $("ex").value }).then(function (r) {
+        if (handle(r) !== false) { return; } if (r.status !== 200) { busy(false, "Verify and continue"); return msg(r.data.error || "Something went wrong."); } show(r.data);
+      }).catch(function () { busy(false, "Verify and continue"); msg("Connection problem. Please try again."); });
+    };
+  }
+
+  function gate3(v, note) {
+    m.innerHTML = steps(3) + "<h1>Your guarantor</h1>" + (note ? '<p class="msg err" style="margin-top:0">' + esc(note) + "</p>" : "") +
+      "<p>Your guarantor is 25 or older and vouches for your character. They are an RDS member, or your husband or wife, father or mother, uncle, cousin or nephew.</p>" +
+      '<label for="gu">Guarantor\'s Telegram username</label><input id="gu" placeholder="@username" autocapitalize="none" autocomplete="off">' +
+      '<label for="gn">Guarantor\'s full name</label><input id="gn" autocomplete="off">' +
+      '<label for="gc">Who is your guarantor?</label><select id="gc"><option value="rds_member">An RDS member</option><option value="spouse">My husband or wife</option><option value="parent">My father or mother</option><option value="uncle_cousin_or_nephew">My uncle, cousin or nephew</option></select>' +
+      '<div class="msg" id="msg" role="alert"></div><button class="btn" id="go">Get my guarantor\'s link</button>';
+    $("go").onclick = function () {
+      busy(true, "Please wait…"); msg("");
+      api("/api/onboarding/gate3", { guarantor_username: $("gu").value, guarantor_name: $("gn").value, category: $("gc").value }).then(function (r) {
+        if (handle(r) !== false) { return; } if (r.status !== 200) { busy(false, "Get my guarantor's link"); return msg(r.data.error || "Something went wrong."); } waiting(r.data);
+      }).catch(function () { busy(false, "Get my guarantor's link"); msg("Connection problem. Please try again."); });
+    };
+  }
+  function waiting(v) {
+    var link = v.link || "";
+    m.innerHTML = steps(4) + "<h1>Waiting for your guarantor</h1><p>Send this private link to <b>@" + esc(v.guarantor || "") + "</b>. They open it, confirm who they are, and answer one question. They have 24 hours.</p>" +
+      (link ? '<div class="box" id="lk">' + esc(link) + '</div><button class="btn" id="cp">Copy link</button>' : "<p class='muted'>Your link was sent earlier. Open this page again from your chat to refresh.</p>") +
+      '<button class="btn ghost" id="go">Check progress</button>';
+    if (link) { $("cp").onclick = function () { try { navigator.clipboard.writeText(link); $("cp").textContent = "Copied"; } catch (e) { if (tg && tg.openTelegramLink) { tg.openTelegramLink("https://t.me/share/url?url=" + encodeURIComponent(link)); } } }; }
+    $("go").onclick = member;
+  }
+
+  /* ---- the guarantor ---- */
+  function guarantor() {
+    api("/api/onboarding/g/state?t=" + encodeURIComponent(G)).then(function (r) {
+      if (handle(r) !== false) { return; }
+      if (r.status !== 200) { return notice("Link not valid", r.data.error || "This guarantor link is not valid any more."); }
+      var d = r.data;
+      if (d.status === "sent") { return gNin(d); }
+      if (d.status === "awaiting_attestation") { return gAttest(d, null); }
+      notice("Thank you", "There is nothing more for you to do here.", "Close", close);
+    });
+  }
+  function gNin(d) {
+    m.innerHTML = "<h1>Guarantor verification</h1><p><b>" + esc(d.member_name) + "</b> has named you as their guarantor. Please confirm who you are with your NIN. It is checked with NIMC and kept only in an encrypted vault.</p>" +
+      '<label for="gn">Your NIN (11 digits)</label><input id="gn" inputmode="numeric" autocomplete="off"><div class="msg" id="msg" role="alert"></div><button class="btn" id="go">Verify</button>';
+    $("go").onclick = function () {
+      busy(true, "Verifying…"); msg("");
+      api("/api/onboarding/g/nin", { t: G, nin: $("gn").value }).then(function (r) {
+        if (handle(r) !== false) { return; }
+        if (r.status === 200 && r.data.result === "attest") { return gAttest({ member_name: d.member_name, hours_left: r.data.hours_left }, r.data.text); }
+        if (r.data.result === "mismatch") { return notice("Details did not match", "The details did not match what was entered. Your friend may resubmit once.", "Close", close); }
+        if (r.data.result === "failed") { return notice("Verification failed", r.data.error || "We could not verify you as a guarantor. Thank you for your time.", "Close", close); }
+        busy(false, "Verify"); msg(r.data.error || "Something went wrong.");
+      }).catch(function () { busy(false, "Verify"); msg("Connection problem. Please try again."); });
+    };
+  }
+  function gAttest(d, text) {
+    m.innerHTML = "<h1>Character attestation</h1><p>" + esc(text || ("I attest that " + d.member_name + " is of good character (no crime, drugs, drunkenness, or prostitution). I accept the risk of a Collateral Ban from Repellano Digital Sanctuary if this client is found dishonest.")) + "</p><p class='muted'>You have " + esc(d.hours_left) + " hours left to answer.</p>" +
+      '<div class="msg" id="msg" role="alert"></div><div class="row"><button class="btn ghost" id="no">NO</button><button class="btn" id="go">YES</button></div>';
+    function answer(a) {
+      busy(true); $("no").disabled = true; msg("");
+      api("/api/onboarding/g/attest", { t: G, answer: a }).then(function (r) {
+        if (handle(r) !== false) { return; }
+        if (r.status !== 200) { busy(false); $("no").disabled = false; return msg(r.data.error || "Something went wrong."); }
+        notice("Thank you", "Your answer has been recorded.", "Close", close);
+      }).catch(function () { busy(false); $("no").disabled = false; msg("Connection problem. Please try again."); });
+    }
+    $("go").onclick = function () { answer("YES"); }; $("no").onclick = function () { answer("NO"); };
+  }
+
+  var started = false;
+  function go() { if (started) { return; } started = true; if (G) { guarantor(); } else { member(); } }
+  if (getInitData()) { go(); } else { setTimeout(go, 700); }
+})();
+</script>
+</body>
+</html>

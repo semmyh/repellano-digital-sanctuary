@@ -146,6 +146,37 @@ SCHEMA = [
         key TEXT PRIMARY KEY,
         done_at TIMESTAMPTZ NOT NULL DEFAULT now()
     )""",
+    """CREATE TABLE IF NOT EXISTS fraud_levels (
+        telegram_id BIGINT PRIMARY KEY,
+        level TEXT NOT NULL,
+        updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+    )""",
+    """CREATE TABLE IF NOT EXISTS counters (
+        key TEXT PRIMARY KEY,
+        n BIGINT NOT NULL DEFAULT 0
+    )""",
+    """CREATE TABLE IF NOT EXISTS member_banks (
+        telegram_id BIGINT PRIMARY KEY,
+        bank TEXT NOT NULL,
+        slot BIGINT NOT NULL,
+        assigned_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+        notified_at TIMESTAMPTZ
+    )""",
+    """CREATE TABLE IF NOT EXISTS docs (
+        kind TEXT NOT NULL,
+        key TEXT NOT NULL,
+        data JSONB NOT NULL,
+        updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+        PRIMARY KEY (kind, key)
+    )""",
+    """CREATE TABLE IF NOT EXISTS fsso2_loans (
+        telegram_id BIGINT PRIMARY KEY,
+        amount_ngn NUMERIC(14,2) NOT NULL,
+        deposit_ngn NUMERIC(14,2) NOT NULL,
+        state TEXT NOT NULL,
+        requested_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+        updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+    )""",
 ]
 
 
@@ -304,6 +335,9 @@ class MemoryBackend:
 
     async def log_event(self, tid, event, detail):
         self.events.append((tid, event, detail))
+        self.timed = getattr(self, "timed", [])
+        from datetime import datetime as _dt, timezone as _tz
+        self.timed.append((tid, event, _dt.now(_tz.utc)))
 
     async def record_override(self, rule_key, target_type, target_id, value, reason, granted_by, approved_by, expires_at):
         self.overrides = getattr(self, "overrides", [])
@@ -326,6 +360,65 @@ class MemoryBackend:
             if o["id"] == oid and o["revoked_at"] is None:
                 o["revoked_at"] = datetime.now(timezone.utc); o["revoked_by"] = by; return True
         return False
+
+    # Fraud scanner and FSSO2 bank / loan storage
+    async def timed_events(self, kinds, since):
+        return [(t, e, at) for t, e, at in getattr(self, "timed", []) if e in kinds and at >= since]
+
+    async def fraud_levels(self):
+        return dict(getattr(self, "flevels", {}))
+
+    async def fraud_set_level(self, tid, level):
+        self.flevels = getattr(self, "flevels", {})
+        self.flevels[tid] = level
+
+    async def first_name(self, tid):
+        return (self.members.get(tid) or {}).get("first_name")
+
+    async def next_counter(self, key):
+        self.counters = getattr(self, "counters", {})
+        self.counters[key] = self.counters.get(key, 0) + 1
+        return self.counters[key] - 1
+
+    async def bank_get(self, tid):
+        return dict(getattr(self, "banks", {}).get(tid) or {}) or None
+
+    async def bank_save(self, tid, bank, slot):
+        self.banks = getattr(self, "banks", {})
+        self.banks.setdefault(tid, {"bank": bank, "slot": slot, "notified_at": None})
+
+    async def bank_notified(self, tid):
+        if tid in getattr(self, "banks", {}):
+            from datetime import datetime as _dt, timezone as _tz
+            self.banks[tid]["notified_at"] = _dt.now(_tz.utc)
+
+    async def loan_get(self, tid):
+        return dict(getattr(self, "loans", {}).get(tid) or {}) or None
+
+    async def loan_create(self, tid, amount, deposit):
+        self.loans = getattr(self, "loans", {})
+        if tid in self.loans:
+            return False
+        self.loans[tid] = {"amount_ngn": amount, "deposit_ngn": deposit, "state": "requested"}
+        return True
+
+    async def loan_set_state(self, tid, state):
+        if tid in getattr(self, "loans", {}):
+            self.loans[tid]["state"] = state
+
+    # A small document store (profiles, guarantor links, executives, lead owners, email codes, receipts)
+    async def doc_get(self, kind, key):
+        import copy
+        return copy.deepcopy(getattr(self, "docs", {}).get((kind, str(key))))
+
+    async def doc_put(self, kind, key, data):
+        import copy
+        self.docs = getattr(self, "docs", {})
+        self.docs[(kind, str(key))] = copy.deepcopy(data)
+
+    async def doc_list(self, kind):
+        import copy
+        return [(k, copy.deepcopy(v)) for (kd, k), v in getattr(self, "docs", {}).items() if kd == kind]
 
 
 class PgBackend:
@@ -599,6 +692,91 @@ class PgBackend:
             return r.endswith("1")
         return await self._run(f)
 
+    # Fraud scanner and FSSO2 bank / loan storage
+    async def timed_events(self, kinds, since):
+        async def f(con):
+            rows = await con.fetch("SELECT telegram_id, event, at FROM events WHERE event = ANY($1::text[]) AND at >= $2", list(kinds), since)
+            return [(int(r["telegram_id"]), r["event"], r["at"]) for r in rows]
+        return await self._run(f)
+
+    async def fraud_levels(self):
+        async def f(con):
+            rows = await con.fetch("SELECT telegram_id, level FROM fraud_levels")
+            return {int(r["telegram_id"]): r["level"] for r in rows}
+        return await self._run(f)
+
+    async def fraud_set_level(self, tid, level):
+        async def f(con):
+            await con.execute("INSERT INTO fraud_levels (telegram_id, level) VALUES ($1, $2) "
+                              "ON CONFLICT (telegram_id) DO UPDATE SET level = EXCLUDED.level, updated_at = now()", tid, level)
+        await self._run(f)
+
+    async def first_name(self, tid):
+        async def f(con):
+            return await con.fetchval("SELECT first_name FROM members WHERE telegram_id = $1", tid)
+        return await self._run(f)
+
+    async def next_counter(self, key):
+        """Atomic: two callers at the same moment never receive the same number. Counts from 0."""
+        async def f(con):
+            return int(await con.fetchval("INSERT INTO counters (key, n) VALUES ($1, 1) "
+                                          "ON CONFLICT (key) DO UPDATE SET n = counters.n + 1 RETURNING n", key)) - 1
+        return await self._run(f)
+
+    async def bank_get(self, tid):
+        async def f(con):
+            r = await con.fetchrow("SELECT bank, slot, notified_at FROM member_banks WHERE telegram_id = $1", tid)
+            return dict(r) if r else None
+        return await self._run(f)
+
+    async def bank_save(self, tid, bank, slot):
+        async def f(con):
+            await con.execute("INSERT INTO member_banks (telegram_id, bank, slot) VALUES ($1, $2, $3) ON CONFLICT DO NOTHING", tid, bank, slot)
+        await self._run(f)
+
+    async def bank_notified(self, tid):
+        async def f(con):
+            await con.execute("UPDATE member_banks SET notified_at = now() WHERE telegram_id = $1", tid)
+        await self._run(f)
+
+    async def loan_get(self, tid):
+        async def f(con):
+            r = await con.fetchrow("SELECT amount_ngn, deposit_ngn, state FROM fsso2_loans WHERE telegram_id = $1", tid)
+            return dict(r) if r else None
+        return await self._run(f)
+
+    async def loan_create(self, tid, amount, deposit):
+        async def f(con):
+            return await con.fetchval("INSERT INTO fsso2_loans (telegram_id, amount_ngn, deposit_ngn, state) VALUES ($1, $2, $3, 'requested') "
+                                      "ON CONFLICT DO NOTHING RETURNING telegram_id", tid, amount, deposit) is not None
+        return await self._run(f)
+
+    async def loan_set_state(self, tid, state):
+        async def f(con):
+            await con.execute("UPDATE fsso2_loans SET state = $2, updated_at = now() WHERE telegram_id = $1", tid, state)
+        await self._run(f)
+
+    async def doc_get(self, kind, key):
+        import json as _j
+        async def f(con):
+            v = await con.fetchval("SELECT data FROM docs WHERE kind = $1 AND key = $2", kind, str(key))
+            return _j.loads(v) if isinstance(v, str) else v
+        return await self._run(f)
+
+    async def doc_put(self, kind, key, data):
+        import json as _j
+        async def f(con):
+            await con.execute("INSERT INTO docs (kind, key, data) VALUES ($1, $2, $3::jsonb) "
+                              "ON CONFLICT (kind, key) DO UPDATE SET data = EXCLUDED.data, updated_at = now()", kind, str(key), _j.dumps(data, default=str))
+        await self._run(f)
+
+    async def doc_list(self, kind):
+        import json as _j
+        async def f(con):
+            rows = await con.fetch("SELECT key, data FROM docs WHERE kind = $1", kind)
+            return [(r["key"], _j.loads(r["data"]) if isinstance(r["data"], str) else r["data"]) for r in rows]
+        return await self._run(f)
+
 
 _backend = MemoryBackend()
 
@@ -803,3 +981,65 @@ async def safe(coro) -> None:
         await coro
     except Exception:
         log.exception("Database action failed (ignored)")
+
+
+# ---------------------------------------------------------------- fraud scanner, FSSO2 bank and loan
+async def log_event(tid: int, event: str, detail: str | None = None) -> None:
+    """Record something that happened to a member. Names that match fraud.SIGNALS are counted by the daily fraud scan."""
+    await _backend.log_event(tid, event, detail)
+
+
+async def timed_events(kinds, since) -> list:
+    return await _backend.timed_events(kinds, since)
+
+
+async def fraud_levels() -> dict:
+    return await _backend.fraud_levels()
+
+
+async def fraud_set_level(tid: int, level: str) -> None:
+    await _backend.fraud_set_level(tid, level)
+
+
+async def first_name(tid: int):
+    return await _backend.first_name(tid)
+
+
+async def next_counter(key: str) -> int:
+    return await _backend.next_counter(key)
+
+
+async def bank_get(tid: int):
+    return await _backend.bank_get(tid)
+
+
+async def bank_save(tid: int, bank: str, slot: int) -> None:
+    await _backend.bank_save(tid, bank, slot)
+
+
+async def bank_notified(tid: int) -> None:
+    await _backend.bank_notified(tid)
+
+
+async def loan_get(tid: int):
+    return await _backend.loan_get(tid)
+
+
+async def loan_create(tid: int, amount, deposit) -> bool:
+    return await _backend.loan_create(tid, amount, deposit)
+
+
+async def loan_set_state(tid: int, state: str) -> None:
+    await _backend.loan_set_state(tid, state)
+
+
+async def doc_get(kind: str, key) -> dict | None:
+    return await _backend.doc_get(kind, key)
+
+
+async def doc_put(kind: str, key, data: dict) -> None:
+    await _backend.doc_put(kind, key, data)
+
+
+async def doc_list(kind: str) -> list:
+    return await _backend.doc_list(kind)

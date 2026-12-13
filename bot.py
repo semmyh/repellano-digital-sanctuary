@@ -28,6 +28,8 @@ import denylist_web
 import overrides
 import executives
 import fraud_job
+import msla
+import msla_web
 import privacy_web
 import profiling
 import profiling_web
@@ -667,6 +669,10 @@ async def start_web_server():
     app.router.add_post("/api/terms/sign", terms_web.api_sign)
     app.router.add_post("/api/terms/otp/send", terms_web.api_otp_send)
     app.router.add_post("/api/terms/otp/verify", terms_web.api_otp_verify)
+    app.router.add_get("/msla", msla_web.page)
+    app.router.add_get("/api/msla/state", msla_web.api_state)
+    app.router.add_post("/api/msla/read", msla_web.api_read)
+    app.router.add_post("/api/msla/accept", msla_web.api_accept)
     app.router.add_get("/onboarding", profiling_web.page)
     app.router.add_get("/api/onboarding/state", profiling_web.api_state)
     app.router.add_post("/api/onboarding/gate1", profiling_web.api_gate1)
@@ -700,6 +706,7 @@ async def main():
     if not os.getenv("DENYLIST_PEPPER", "").strip():
         log.warning("DENYLIST_PEPPER is not set: saved NIN fingerprints will stop matching if BOT_TOKEN ever changes. Set it once on Render and never change it.")
     profiling.bot = bot
+    msla.bot = bot
     try:
         profiling.bot_username = (await bot.get_me()).username or ""
     except Exception:

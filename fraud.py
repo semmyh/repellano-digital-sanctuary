@@ -37,6 +37,8 @@ SIGNALS = {
     "multiple_accounts_suspected":   (3.0, False, "The same person appears to hold more than one RDS profile."),
     "waiver_repeated":               (2.0, False, "Waivers were requested repeatedly for the same rule."),
     "negative_attestation":          (2.0, False, "The guarantor gave a negative character attestation."),
+    "bank_loan_misuse":              (3.0, False, "The N20,000 deposit loan was not used to place the security deposit in time."),
+    "bank_loan_default":             (2.0, False, "The deposit loan was not repaid after the security deposit was forfeited."),
     # confirmed deceit: straight to actual fraud
     "document_forged_confirmed":     (10.0, True, "An uploaded document was confirmed forged or altered."),
     "guarantor_age_deceit":          (10.0, True, "The age claimed for a guarantor differed from the verified age."),
