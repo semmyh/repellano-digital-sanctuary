@@ -24,6 +24,7 @@ from aiogram.types import InlineKeyboardMarkup, InlineKeyboardButton, WebAppInfo
 
 import content
 import db
+import otp
 import terms_text
 
 log = logging.getLogger("repellano.terms")
@@ -42,8 +43,7 @@ START_TEXT = (
 PREPARING_TEXT = START_TEXT + "\n\n<i>(The reader is being prepared. Please try again shortly.)</i>"
 PROFILING_TEXT = (
     "📋 <b>Lead Profiling and Onboarding</b>\n\n"
-    "Thank you for signing. Your next step is the identity and guarantor checks.\n\n"
-    "<i>This step will appear here shortly.</i>"
+    "Thank you for signing. Tap the button below to open the onboarding wizard: six short gates, one at a time."
 )
 
 
@@ -119,7 +119,7 @@ async def api_state(user_id: int) -> tuple[int, dict]:
     accepted = bool(db.enabled() and await db.terms_acceptance(user_id, data["sha"]))
     return 200, {
         "ready": True, "testing": not data["live_ready"] or not LIVE, "version": data["version"], "fingerprint": data["sha"][:12],
-        "total": len(blocks), "blocks_read": min(read, len(blocks)), "accepted": accepted,
+        "otp_required": otp.required(), "total": len(blocks), "blocks_read": min(read, len(blocks)), "accepted": accepted,
         "toc": [{"n": i, "range": _range(b), "titles": _titles(b)} for i, b in enumerate(blocks)],
     }
 
@@ -196,6 +196,8 @@ async def api_sign(user_id: int, body: dict, ip: str = "", user_agent: str = "")
     if problem:
         return 400, {"error": problem}
     email = body["email"].strip()
+    if otp.required() and not await otp.is_verified(user_id, email):
+        return 400, {"error": "Please confirm your email with the code we send you."}
     if not db.enabled():
         return 200, {"accepted": True, "testing": True, "version": data["version"], "fingerprint": data["sha"][:12]}
     if await db.terms_state(user_id) < len(blocks):
@@ -211,6 +213,25 @@ async def api_sign(user_id: int, body: dict, ip: str = "", user_agent: str = "")
     if on_signed is not None:
         asyncio.create_task(_run_on_signed(user_id, record))
     return 200, {"accepted": True, "version": data["version"], "fingerprint": data["sha"][:12]}
+
+
+async def api_otp_send(user_id: int, body: dict) -> tuple[int, dict]:
+    gate = await _gate(user_id)
+    if gate:
+        return 403, {"gate": gate}
+    problem = check_signature(body.get("email"), body.get("confirm"), True)
+    if problem:
+        return 400, {"error": problem}
+    ok, message = await otp.send(user_id, body["email"].strip())
+    return (200, {"message": message}) if ok else (400, {"error": message})
+
+
+async def api_otp_verify(user_id: int, body: dict) -> tuple[int, dict]:
+    gate = await _gate(user_id)
+    if gate:
+        return 403, {"gate": gate}
+    ok, message = await otp.verify(user_id, str(body.get("email") or ""), str(body.get("code") or ""))
+    return (200, {"message": message}) if ok else (400, {"error": message})
 
 
 async def _run_on_signed(user_id: int, record: dict) -> None:
@@ -279,6 +300,13 @@ async def finish(bot: Bot, user_id: int, session: dict, record: dict) -> None:
         session["phase"] = "denied"
         session["to_wipe"] = [msg.message_id]
         return
-    msg = await bot.send_message(chat_id=user_id, text=PROFILING_TEXT, parse_mode=ParseMode.HTML)
+    import profiling
+    url, markup, text = profiling.onboarding_url(), None, PROFILING_TEXT
+    if url.startswith("https://"):
+        markup = InlineKeyboardMarkup(inline_keyboard=[[InlineKeyboardButton(text="📋 Open Onboarding", web_app=WebAppInfo(url=url))]])
+    else:
+        log.error("ONBOARDING_URL is not an https address (set PORTAL_URL or ONBOARDING_URL); the button is not shown.")
+        text += "\n\n<i>(The wizard is being prepared. Please try again shortly.)</i>"
+    msg = await bot.send_message(chat_id=user_id, text=text, reply_markup=markup, parse_mode=ParseMode.HTML)
     session["phase"] = "profiling"
     session["to_wipe"] = [msg.message_id]

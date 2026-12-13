@@ -215,17 +215,32 @@
       '<label class="field" for="em">Your email</label><input id="em" type="email" autocomplete="email" autocapitalize="characters" spellcheck="false" placeholder="NAME@EXAMPLE.COM">' +
       '<label class="field" for="em2">Type it again</label><input id="em2" type="email" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="NAME@EXAMPLE.COM">' +
       '<label class="agree"><input id="ag" type="checkbox"><span>I have read the Terms and Conditions in full and I accept them.</span></label>' +
+      '<p class="muted" style="font-size:14.5px">Our <a href="/privacy" target="_blank" rel="noopener" style="color:var(--amber)">Privacy Policy</a> explains how we handle your data.</p>' +
+      '<div id="otpbox" style="display:none"><label class="field" for="cd">The 6-digit code we emailed you</label><input id="cd" inputmode="numeric" maxlength="6" autocomplete="one-time-code"><p class="muted" id="otpnote"></p></div>' +
       '<div class="err" id="err" role="alert"></div>');
     ["em", "em2"].forEach(function (id) {
       var i = document.getElementById(id);
       i.addEventListener("input", function () { var p = i.selectionStart; i.value = i.value.toUpperCase().replace(/\s/g, ""); try { i.setSelectionRange(p, p); } catch (e) {} });
     });
-    setCta("Sign and accept", submit, false); setLink("Back to contents", toc);
+    setCta(S.state.otp_required ? "Send me a code" : "Sign and accept", submit, false); setLink("Back to contents", toc);
+  }
+  function otpStep(email, confirm, agree, err) {
+    if (!agree) { err.textContent = "Please tick the box to confirm that you have read and accept the Terms and Conditions."; return; }
+    var label = S.otpSent ? "Verify code and sign" : "Send me a code";
+    S.busy = true; setCta("Please wait…", null, true);
+    var call = S.otpSent ? post("/api/terms/otp/verify", { email: email, code: document.getElementById("cd").value }) : post("/api/terms/otp/send", { email: email, confirm: confirm });
+    call.then(function (r) {
+      S.busy = false;
+      if (r.status !== 200) { err.textContent = r.data.error || "Something went wrong. Please try again."; setCta(label, submit, false); return; }
+      if (!S.otpSent) { S.otpSent = true; document.getElementById("otpbox").style.display = "block"; document.getElementById("otpnote").textContent = r.data.message || ""; setCta("Verify code and sign", submit, false); return; }
+      S.otpOk = true; submit();
+    }).catch(function () { S.busy = false; err.textContent = "Connection problem. Please try again."; setCta(label, submit, false); });
   }
   function submit() {
     if (S.busy) { return; }
     var email = document.getElementById("em").value.trim(), confirm = document.getElementById("em2").value.trim(), agree = document.getElementById("ag").checked;
     var err = document.getElementById("err"); err.textContent = "";
+    if (S.state.otp_required && !S.otpOk) { return otpStep(email, confirm, agree, err); }
     S.busy = true; setCta("Signing…", null, true);
     post("/api/terms/sign", { email: email, confirm: confirm, agree: agree }).then(function (r) {
       S.busy = false;

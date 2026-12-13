@@ -90,3 +90,19 @@ async def api_sign(request: web.Request) -> web.Response:
     ip = request.headers.get("X-Forwarded-For", "").split(",")[0].strip() or (request.remote or "")
     ua = request.headers.get("User-Agent", "")
     return await _run(request, lambda uid: terms.api_sign(uid, body, ip, ua))
+
+
+async def api_otp_send(request: web.Request) -> web.Response:
+    try:
+        body = await request.json()
+    except Exception:
+        return _json({"error": "bad request"}, 400)
+    return await _run(request, lambda uid: terms.api_otp_send(uid, body))
+
+
+async def api_otp_verify(request: web.Request) -> web.Response:
+    try:
+        body = await request.json()
+    except Exception:
+        return _json({"error": "bad request"}, 400)
+    return await _run(request, lambda uid: terms.api_otp_verify(uid, body))

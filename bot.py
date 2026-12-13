@@ -26,6 +26,12 @@ import terms_web
 import denylist
 import denylist_web
 import overrides
+import executives
+import fraud_job
+import privacy_web
+import profiling
+import profiling_web
+import version
 from rules_engine import LAGOS
 
 # --- LOGGING SETUP ---
@@ -319,12 +325,40 @@ async def begin_flow(user_id: int, name: str, trigger_msg_id: int | None) -> Non
 async def cmd_start(message: Message) -> None:
     user_id = message.from_user.id
     log.info("/start received from %s", user_id)
+    parts = (message.text or "").split(maxsplit=1)
+    payload = parts[1].strip() if len(parts) > 1 else ""
+    if payload.startswith("g_"):                          # a guarantor opening the secure link their friend sent
+        await profiling.guarantor_start(message, payload[2:])
+        return
     await begin_flow(user_id, message.from_user.first_name or "Leno", message.message_id)
 
 
 @dp.message(Command("myid"))
 async def cmd_myid(message: Message) -> None:
     await message.answer(f"Your Telegram ID: {message.from_user.id}", parse_mode=None)
+
+
+@dp.message(Command("setexec"))
+async def cmd_setexec(message: Message) -> None:
+    """GMD only: /setexec ED2 123456789 Ada Obi  links an executive code to a person. /setexec ED2 0 unlinks it."""
+    if not overrides.is_gmd(message.from_user.id):
+        return
+    parts = (message.text or "").split(maxsplit=3)
+    if len(parts) < 3 or not parts[2].isdigit():
+        await message.answer("Usage: /setexec CODE TELEGRAM_ID [Name]   for example  /setexec ED2 123456789 Ada Obi   (use 0 to unlink)", parse_mode=None)
+        return
+    ok, text = await executives.register(parts[1], int(parts[2]) or None, parts[3] if len(parts) > 3 else None)
+    await message.answer(text, parse_mode=None)
+
+
+@dp.message(Command("execs"))
+async def cmd_execs(message: Message) -> None:
+    if not overrides.is_gmd(message.from_user.id):
+        return
+    ex = await executives.all_execs()
+    linked = [e for e in ex.values() if e["telegram_id"]]
+    lines = [f"{e['code']}: {e['name']} ({e['telegram_id']})" for e in linked]
+    await message.answer(f"{len(linked)} of {len(ex)} executives are linked.\n" + "\n".join(lines), parse_mode=None)
 
 
 @dp.message(Command("gmd"))
@@ -562,39 +596,42 @@ async def on_checkin(cb: CallbackQuery) -> None:
 
 
 # --- PORTAL FINISHED: move the member on in the chat ---
-_last_terms_step: dict[int, float] = {}
+_terms_locks: dict[int, asyncio.Lock] = {}
 
 
 async def ensure_terms_step(user_id: int) -> None:
-    """Puts the Terms and Conditions step in the member's chat, replacing the welcome message (and any earlier copy of this step).
-    It runs when the sixth portal section is read AND whenever a member who has finished taps 'Continue in the chat', so a failed
-    hand-off is repaired the next time. Safe to call more than once: nothing happens if the Terms are already signed, or if the step
-    was sent a few seconds ago."""
-    if time.monotonic() - _last_terms_step.get(user_id, -1e9) < 15:
-        return
-    _last_terms_step[user_id] = time.monotonic()
-    data = terms_text.load()
-    if db.enabled() and data["sha"] and await db.terms_acceptance(user_id, data["sha"]):
-        return                                          # already signed: nothing to send
-    session = USER_SESSIONS.get(user_id)
-    if session is None:                                 # the bot was restarted since the Anthem
-        session = new_session()
-        USER_SESSIONS[user_id] = session
-    old_ids = [i for i in session.get("to_wipe", []) if i]
-    try:
-        old_ids += [i for i in (await db.flow_ids(user_id)).values() if i not in old_ids]
-    except Exception:
-        log.exception("Could not read the saved step messages")
-    session["to_wipe"] = []
-    await terms.start(bot, user_id, session)            # sends the step, records it for the next sweep and saves its id
-    keep = set(session.get("to_wipe", []))
-    old_ids = [i for i in old_ids if i not in keep]
-    if old_ids:
-        await delete_messages_safe(user_id, old_ids)
-    log.info("Terms and Conditions step sent to user %s", user_id)
+    """Runs only when the member taps 'Continue in the chat'. 1) The welcome (and any earlier copy of this step) is swept clean FIRST,
+    2) the Terms and Conditions step replaces it. A per-member lock makes a double tap harmless and lets a failure be retried at once."""
+    lock = _terms_locks.setdefault(user_id, asyncio.Lock())
+    if lock.locked():
+        return                                           # a hand-off is already running for this member
+    async with lock:
+        data = terms_text.load()
+        if db.enabled() and data["sha"] and await db.terms_acceptance(user_id, data["sha"]):
+            return                                       # already signed: nothing to send
+        session = USER_SESSIONS.get(user_id)
+        if session is None:                              # the bot was restarted since the Anthem
+            session = new_session()
+            USER_SESSIONS[user_id] = session
+        old_ids = [i for i in session.get("to_wipe", []) if i]
+        try:
+            old_ids += [i for i in (await db.flow_ids(user_id)).values() if i not in old_ids]
+            await db.flow_clear(user_id)
+        except Exception:
+            log.exception("Could not read the saved step messages")
+        session["to_wipe"] = []
+        if old_ids:
+            await delete_messages_safe(user_id, old_ids)     # 1. the welcome is swept FIRST
+        try:
+            await terms.start(bot, user_id, session)         # 2. then the Terms step replaces it
+        except Exception:
+            log.exception("Terms step failed for %s; restoring the welcome so the member is not stranded", user_id)
+            await portal.handoff(bot, user_id, session, lambda: True)
+            return
+        log.info("Terms and Conditions step sent to user %s", user_id)
 
 
-portal.on_complete = ensure_terms_step
+portal.on_complete = None            # the Terms step is sent only when the member taps 'Continue in the chat'
 portal.on_continue = ensure_terms_step
 
 
@@ -613,11 +650,11 @@ terms.on_signed = terms_signed
 
 # --- WEB FRAMEWORK STATUS PORTS ---
 async def health_handler(request):
-    return web.Response(text="Server Online.")
+    return web.Response(text=f"Server Online. Version {version.VERSION}")
 
 
 async def start_web_server():
-    app = web.Application()
+    app = web.Application(client_max_size=4 * 1024 ** 2)      # room for the face photo
     app.router.add_get("/", health_handler)
     app.router.add_get("/portal", portal.portal_page)
     app.router.add_get("/api/progress", portal.api_get_progress)
@@ -628,6 +665,17 @@ async def start_web_server():
     app.router.add_get("/api/terms/block/{n}", terms_web.api_block)
     app.router.add_post("/api/terms/read", terms_web.api_read)
     app.router.add_post("/api/terms/sign", terms_web.api_sign)
+    app.router.add_post("/api/terms/otp/send", terms_web.api_otp_send)
+    app.router.add_post("/api/terms/otp/verify", terms_web.api_otp_verify)
+    app.router.add_get("/onboarding", profiling_web.page)
+    app.router.add_get("/api/onboarding/state", profiling_web.api_state)
+    app.router.add_post("/api/onboarding/gate1", profiling_web.api_gate1)
+    app.router.add_post("/api/onboarding/gate2", profiling_web.api_gate2)
+    app.router.add_post("/api/onboarding/gate3", profiling_web.api_gate3)
+    app.router.add_get("/api/onboarding/g/state", profiling_web.api_g_state)
+    app.router.add_post("/api/onboarding/g/nin", profiling_web.api_g_nin)
+    app.router.add_post("/api/onboarding/g/attest", profiling_web.api_g_attest)
+    app.router.add_get("/privacy", privacy_web.page)
     app.router.add_get("/gmd/denylist", denylist_web.page)
     app.router.add_get("/api/denylist", denylist_web.api_list)
     app.router.add_post("/api/denylist/add", denylist_web.api_add)
@@ -641,14 +689,29 @@ async def start_web_server():
 
 
 async def start_bot_polling():
-    log.info("Launching bot polling engine...")
+    log.info("Launching bot polling engine... (version %s)", version.VERSION)
     await bot.delete_webhook(drop_pending_updates=True)
     await dp.start_polling(bot)
 
 
 async def main():
     await db.init()
+    log.info("RDS version %s", version.VERSION)
+    if not os.getenv("DENYLIST_PEPPER", "").strip():
+        log.warning("DENYLIST_PEPPER is not set: saved NIN fingerprints will stop matching if BOT_TOKEN ever changes. Set it once on Render and never change it.")
+    profiling.bot = bot
+    try:
+        profiling.bot_username = (await bot.get_me()).username or ""
+    except Exception:
+        log.exception("Could not read the bot's username (guarantor links need it)")
+    if not os.getenv("VAULT_KEY", "").strip():
+        log.warning("VAULT_KEY is not set: Lead Profiling cannot store NINs or photo tokens until it is.")
     jobs = [start_web_server(), start_bot_polling()]
+    if db.enabled():
+        jobs.append(fraud_job.run(bot, executives.executive_of))
+        jobs.append(profiling.run(bot))
+    else:
+        log.info("No database: the daily fraud scan is switched off.")
     if COMMUNITY_CHAT_ID.lstrip("-").isdigit():
         jobs.append(checkin.run(bot, int(COMMUNITY_CHAT_ID), ADMIN_IDS, COMMUNITY_INVITE_LINK))
     else:
