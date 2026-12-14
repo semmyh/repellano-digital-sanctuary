@@ -184,7 +184,7 @@
     S.view = "block"; S.opened = Date.now();
     var html = banner() + '<p class="muted">Block ' + (b.n + 1) + " of " + b.total + " · Clauses " + esc(b.range) + "</p>";
     b.clauses.forEach(function (c) {
-      html += '<div class="clause"><h2>' + c.no + ". " + esc(c.title) + "</h2>" + c.body.map(function (l) { return "<p>" + fmt(l) + "</p>"; }).join("") + "</div>";
+      html += '<div class="clause"><h2>' + (c.continued ? "(continued) " : "") + (c.no ? c.no + ". " : "") + esc(c.title) + "</h2>" + c.body.map(function (l) { return "<p>" + fmt(l) + "</p>"; }).join("") + "</div>";
     });
     html += '<p class="end" id="end">— End of block ' + (b.n + 1) + " —</p>";
     show(html);

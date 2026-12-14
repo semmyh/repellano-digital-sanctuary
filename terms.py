@@ -2,7 +2,7 @@
 Phase 3: the Terms and Conditions (T&C) reader.
 
 After the sixth portal section, the member gets a button that opens the T&C in a Telegram Mini App (terms.html):
-  - the text is shown exactly as written, in blocks of 3 to 4 clauses, and each block unlocks only when the one before it has been read
+  - the text is shown exactly as written, in blocks of 2 to 4 paragraphs, and each block unlocks only when the one before it has been read
   - the text of a block is sent by the server only to a verified member who has unlocked it
   - after the last block the member signs by typing their registered email in CAPITAL LETTERS (twice) and ticking the box
   - the signature is saved with evidence: Telegram ID, email, time, version, a fingerprint of the exact text, how each block was read,
@@ -80,11 +80,14 @@ async def start(bot: Bot, user_id: int, session: dict) -> None:
 # The logic behind the reader (no web code in here, so it is easy to test)
 # ---------------------------------------------------------------------------------------------
 def _titles(block: list[dict]) -> list[str]:
-    return [f"{c['no']}. {c['title']}" for c in block]
+    return [("(continued) " if g["continued"] else "") + terms_text.label(g) for g in terms_text.block_groups(block)]
 
 
 def _range(block: list[dict]) -> str:
-    return f"{block[0]['no']} to {block[-1]['no']}"
+    groups = terms_text.block_groups(block)
+    first, last = groups[0], groups[-1]
+    name = lambda g: "Preamble" if g["no"] == 0 else str(g["no"])
+    return f"Clause {name(first)}" if first["no"] == last["no"] and first["no"] else "Preamble" if first["no"] == last["no"] else f"{name(first)} to {name(last)}"
 
 
 async def _gate(user_id: int) -> str | None:
@@ -138,7 +141,7 @@ async def api_block(user_id: int, n: int) -> tuple[int, dict]:
     if db.enabled():
         await db.terms_log_view(user_id, n, "opened")
     return 200, {"n": n, "total": len(blocks), "range": _range(blocks[n]), "last": n == len(blocks) - 1,
-                 "clauses": [{"no": c["no"], "title": c["title"], "body": c["body"]} for c in blocks[n]]}
+                 "clauses": terms_text.block_groups(blocks[n])}
 
 
 async def api_read(user_id: int, body: dict) -> tuple[int, dict]:
