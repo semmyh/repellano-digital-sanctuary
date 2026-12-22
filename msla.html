@@ -72,7 +72,7 @@
   function notice(h, t, label, fn) { m.innerHTML = "<h1>" + esc(h) + "</h1><p>" + esc(t) + "</p>" + (label ? '<button class="btn" id="go">' + esc(label) + "</button>" : ""); if (label) { $("go").onclick = fn; } }
   function close() { try { if (tg && tg.close) { tg.close(); } } catch (e) {} }
   function bad(r) {
-    if (r.status === 401) { notice("Open this inside Telegram", "Please open this page from the button in your chat with the Repellano bot."); return true; }
+    if (r.status === 401) { if (r.data && r.data.error === "expired") { notice("Session expired", "For your security this page closes after a while. Please close it and open it again from the button in your chat."); } else { notice("Open this inside Telegram", "Please open this page from the button in your chat with the Repellano bot."); } return true; }
     if (r.data && r.data.gate) { notice("One step first", "Please finish Lead Profiling and Onboarding first."); return true; }
     return false;
   }

@@ -309,7 +309,8 @@ async def finish(bot: Bot, user_id: int, session: dict, record: dict) -> None:
 async def profiling_step(bot: Bot, user_id: int, session: dict) -> None:
     """Sends the 'open the onboarding wizard' step and remembers it for the next clean sweep."""
     import profiling
-    url, markup, text = profiling.onboarding_url(), None, PROFILING_TEXT
+    import express
+    url, markup, text = profiling.onboarding_url(), None, (express.STEP_TEXT if await express.has_grant(bot, user_id) else PROFILING_TEXT)
     if url.startswith("https://"):
         markup = InlineKeyboardMarkup(inline_keyboard=[[InlineKeyboardButton(text="📋 Open Onboarding", web_app=WebAppInfo(url=url))]])
     else:

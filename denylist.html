@@ -18,9 +18,6 @@
 </script>
 <title>Admission Denylist</title>
 <script async src="https://telegram.org/js/telegram-web-app.js"></script>
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600&family=Fraunces:opsz,wght@9..144,500;9..144,650&display=swap" onload="this.onload=null;this.rel='stylesheet'">
 <style>
   :root { --night: #05201b; --moss: #0b3a2f; --moss-line: #1b5b4a; --ivory: #f3eee1; --sage: #a9c2b6; --amber: #f5b94a; --red: #ff9d8a;
     --serif: "Fraunces", Georgia, serif; --sans: "Figtree", system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif;
@@ -50,6 +47,9 @@
   .modal > div { width: 100%; max-width: 440px; padding: 20px; background: #082d25; border: 1px solid var(--amber); border-radius: 16px; }
   .modal .two { display: flex; gap: 10px; } .modal .two .btn { margin-top: 14px; }
   .btn.ghost { background: none; color: var(--ivory); border: 1px solid var(--moss-line); }
+  select { width: 100%; padding: 12px 14px; background: var(--moss); border: 1px solid var(--moss-line); border-radius: 12px; }
+  .count { margin: 14px 0 0; font-weight: 600; } .count.ok { color: #9fe0b5; } .count.no { color: var(--amber); }
+  .btn.small.good { border-color: #9fe0b5; color: #9fe0b5; margin-right: 8px; }
 </style>
 </head>
 <body>
@@ -60,86 +60,121 @@
   "use strict";
   var tg = window.Telegram && window.Telegram.WebApp;
   try { if (tg) { tg.ready(); tg.expand(); } } catch (e) {}
-  var m = document.getElementById("m"), modal = document.getElementById("modal"), box = document.getElementById("modalbox");
-
-  function getInitData() {
-    var d = window.Telegram && window.Telegram.WebApp && window.Telegram.WebApp.initData;
-    if (d) { return d; }
-    try { return new URLSearchParams(window.location.hash.slice(1)).get("tgWebAppData") || ""; } catch (e) { return ""; }
-  }
+  var m = document.getElementById("m"), modal = document.getElementById("modal"), box = document.getElementById("modalbox"), BANKS = [], NEED = 2;
+  function getInitData() { var d = tg && tg.initData; if (d) { return d; } try { return new URLSearchParams(location.hash.slice(1)).get("tgWebAppData") || ""; } catch (e) { return ""; } }
   function api(path, body) {
-    var opts = { headers: { "X-Telegram-Init-Data": getInitData() } };
-    if (body) { opts.method = "POST"; opts.headers["Content-Type"] = "application/json"; opts.body = JSON.stringify(body); }
-    return fetch(path, opts).then(function (r) { return r.json().catch(function () { return {}; }).then(function (d) { return { status: r.status, data: d }; }); });
+    var o = { headers: { "X-Telegram-Init-Data": getInitData() } };
+    if (body) { o.method = "POST"; o.headers["Content-Type"] = "application/json"; o.body = JSON.stringify(body); }
+    return fetch(path, o).then(function (r) { return r.json().catch(function () { return {}; }).then(function (d) { return { status: r.status, data: d }; }); });
   }
   function esc(s) { return String(s == null ? "" : s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;"); }
   function $(id) { return document.getElementById(id); }
-
   function line(r) {
     var p = [];
+    if (r.first_name) { p.push("Name: " + esc(r.first_name) + " " + esc(r.surname) + (r.enriched ? " (from the bank account)" : "")); }
     if (r.username) { p.push("Username: @" + esc(r.username)); }
     if (r.telegram_id) { p.push("Telegram ID: " + esc(r.telegram_id)); }
+    if (r.phone_last4) { p.push("Phone ending " + esc(r.phone_last4)); }
+    if (r.bank_last4) { p.push("Bank " + esc(r.bank_code) + ", account ending " + esc(r.bank_last4)); }
     if (r.nin_last4) { p.push("NIN ending " + esc(r.nin_last4)); }
-    if (r.first_name) { p.push("Name: " + esc(r.first_name) + " " + esc(r.surname)); }
     return p.join("<br>");
   }
   function card(r) {
-    var tail = r.active
-      ? '<button class="btn small" data-id="' + r.id + '">Invalidate</button>'
-      : "<small>Invalidated " + esc(r.invalidated_at) + ": " + esc(r.invalidation_reason) + "</small>";
-    return '<div class="card' + (r.active ? "" : " off") + '"><span class="badge' + (r.active ? "" : " off") + '">' + (r.active ? "Active" : "Invalidated") + "</span><b>Rule " + r.id + "</b><br>" +
-      line(r) + "<small>Locked in " + esc(r.created_at) + " · people stopped: " + r.stopped + (r.note ? " · Note: " + esc(r.note) : "") + "</small>" + tail + "</div>";
+    var tail = r.active ? '<button class="btn small" data-inv="' + esc(r.id) + '">Invalidate</button>' : "<small>Invalidated " + esc(r.invalidated_at) + ": " + esc(r.invalidation_reason) + "</small>";
+    return '<div class="card' + (r.active ? "" : " off") + '"><span class="badge' + (r.active ? "" : " off") + '">' + (r.active ? "Active" : "Invalidated") + "</span><b>Profile " + esc(r.short) + "</b> · " + r.datasets.length + " clues<br>" + line(r) +
+      "<small>Locked in " + esc(r.created_at) + " · people stopped: " + r.stopped + (r.note ? " · Note: " + esc(r.note) : "") + "</small>" + tail + "</div>";
   }
-  function render(rules) {
-    var active = rules.filter(function (r) { return r.active; }), past = rules.filter(function (r) { return !r.active; });
-    m.innerHTML = '<h1>Admission Denylist</h1><p class="muted">Anyone who matches any one identifier of an active rule is not admitted at Lead Profiling. They are told only "Admission Not Available".</p>' +
-      "<h2>Add a rule</h2>" +
-      '<label for="un">Telegram username</label><input id="un" placeholder="@username" autocapitalize="none" autocomplete="off" spellcheck="false">' +
-      '<label for="id">Telegram ID</label><input id="id" inputmode="numeric" placeholder="e.g. 123456789" autocomplete="off">' +
-      '<label for="nn">NIN (11 digits)</label><input id="nn" inputmode="numeric" placeholder="Kept only as a fingerprint" autocomplete="off">' +
+  function blockCard(b) {
+    var open = b.status === "open";
+    return '<div class="card' + (open ? "" : " off") + '"><span class="badge' + (open ? "" : " off") + '">' + esc(b.status) + "</span><b>Telegram ID " + esc(b.telegram_id) + "</b>" + (b.name ? " · " + esc(b.name) : "") +
+      "<br>Profile " + esc(b.profile) + " matched on: " + esc(b.matched.join(", ")) + "<small>" + esc(String(b.at).slice(0, 16).replace("T", " ")) + " UTC · times stopped: " + b.count + (b.review_reason ? " · Review: " + esc(b.review_reason) : "") + "</small>" +
+      (open ? '<button class="btn small good" data-rv="clear" data-key="' + esc(b.key) + '">Clear (let them in)</button><button class="btn small" data-rv="uphold" data-key="' + esc(b.key) + '">Uphold</button>' : "") + "</div>";
+  }
+  function render(d) {
+    var rules = d.rules || [], blocks = d.blocks || [], active = rules.filter(function (r) { return r.active; }), past = rules.filter(function (r) { return !r.active; }), open = blocks.filter(function (b) { return b.status === "open"; });
+    NEED = d.threshold || 2;
+    var bankField = BANKS.length ? '<select id="bk"><option value="">Choose a bank</option>' + BANKS.map(function (b) { return "<option value='" + esc(b.code) + "'>" + esc(b.name) + "</option>"; }).join("") + "</select>" :
+      '<input id="bk" placeholder="Bank code, e.g. 058" autocomplete="off">';
+    m.innerHTML = "<h1>Admission Denylist</h1><p class='muted'>A person is stopped only when at least " + NEED + " separate clues match the same profile. They are told only \"Admission Not Available\". One coincidence, such as a common name, never stops anyone.</p>" +
+      "<h2>Add a profile</h2>" +
       '<div class="row"><div><label for="fn">First name</label><input id="fn" autocomplete="off"></div><div><label for="sn">Surname</label><input id="sn" autocomplete="off"></div></div>' +
-      '<label for="nt">Private note (optional)</label><input id="nt" placeholder="Only you can see this" maxlength="500" autocomplete="off">' +
-      '<button class="btn" id="add">Lock in this rule</button><div class="msg" id="addmsg" role="alert"></div>' +
-      "<h2>Active rules (" + active.length + ")</h2>" + (active.map(card).join("") || '<p class="muted">None yet.</p>') +
-      (past.length ? "<h2>Invalidated rules (" + past.length + ")</h2>" + past.map(card).join("") : "");
+      '<label for="ph">Phone number</label><input id="ph" type="tel" inputmode="tel" placeholder="0803 123 4567" autocomplete="off">' +
+      '<div class="row"><div><label for="id">Telegram ID</label><input id="id" inputmode="numeric" autocomplete="off"></div><div><label for="un">Telegram username</label><input id="un" placeholder="@username" autocapitalize="none" autocomplete="off" spellcheck="false"></div></div>' +
+      '<label for="bk">Bank</label>' + bankField + '<label for="ac">Bank account number (10 digits)</label><input id="ac" inputmode="numeric" maxlength="10" autocomplete="off" placeholder="Kept only as a fingerprint">' +
+      '<label for="nn">NIN (11 digits)</label><input id="nn" inputmode="numeric" autocomplete="off" placeholder="Kept only as a fingerprint">' +
+      '<label for="nt">Reason / private note</label><input id="nt" placeholder="Only you can see this" maxlength="500" autocomplete="off">' +
+      '<div class="count no" id="cnt"></div><p class="muted" style="margin-top:6px">A bank account whose holder\'s name is found counts as two clues: the account and the name.</p>' +
+      '<button class="btn" id="add">Lock in this profile</button><div class="msg" id="addmsg" role="alert"></div>' +
+      "<h2>Blocks to review (" + open.length + ")</h2>" + (blocks.map(blockCard).join("") || '<p class="muted">No one has been stopped yet.</p>') +
+      "<h2>Active profiles (" + active.length + ")</h2>" + (active.map(card).join("") || '<p class="muted">None yet.</p>') +
+      (past.length ? "<h2>Invalidated profiles (" + past.length + ")</h2>" + past.map(card).join("") : "");
+    Array.prototype.forEach.call(m.querySelectorAll("input,select"), function (el) { el.oninput = el.onchange = count; });
+    count();
     $("add").onclick = add;
-    Array.prototype.forEach.call(m.querySelectorAll("button[data-id]"), function (b) { b.onclick = function () { invalidate(parseInt(b.getAttribute("data-id"), 10)); }; });
+    Array.prototype.forEach.call(m.querySelectorAll("button[data-inv]"), function (b) { b.onclick = function () { invalidate(b.getAttribute("data-inv")); }; });
+    Array.prototype.forEach.call(m.querySelectorAll("button[data-rv]"), function (b) { b.onclick = function () { review(b.getAttribute("data-key"), b.getAttribute("data-rv")); }; });
+  }
+  function form() { return { first_name: $("fn").value, surname: $("sn").value, phone: $("ph").value, telegram_id: $("id").value, username: $("un").value, bank_code: $("bk").value, account_number: $("ac").value, nin: $("nn").value, note: $("nt").value }; }
+  function count() {
+    var f = form(), n = 0, d = function (s) { return String(s).replace(/\D/g, ""); };
+    if (f.first_name.trim() && f.surname.trim()) { n++; } if (f.telegram_id.trim() || f.username.trim()) { n++; } if (f.phone.trim()) { n++; }
+    if (f.bank_code && d(f.account_number).length === 10) { n++; } if (d(f.nin).length === 11) { n++; }
+    var e = $("cnt"); e.className = "count " + (n >= NEED ? "ok" : "no"); e.textContent = "Clues entered: " + n + " (at least " + NEED + " needed" + (f.bank_code && d(f.account_number).length === 10 ? "; the bank account may add its holder's name" : "") + ")";
   }
   function load() {
     api("/api/denylist").then(function (r) {
-      if (r.status === 401) { m.innerHTML = "<h1>Open this inside Telegram</h1><p>Please open this page from the GMD button in your chat with the Repellano bot.</p>"; return; }
+      if (r.status === 401) { m.innerHTML = (r.data && r.data.error === "expired") ? "<h1>Session expired</h1><p>For your security this page closes after an hour. Please close it and open it again from the GMD button in your chat.</p>" : "<h1>Open this inside Telegram</h1><p>Please open this page from the GMD button in your chat with the Repellano bot.</p>"; return; }
       if (r.status === 403) { m.innerHTML = "<h1>For the GMD only</h1><p>This page is not available to you.</p>"; return; }
-      render(r.data.rules || []);
+      var data = r.data;
+      api("/api/denylist/banks").then(function (b) { BANKS = (b.data && b.data.banks) || []; render(data); });
     }).catch(function () { m.innerHTML = "<h1>Connection problem</h1><p>Please check your connection and try again.</p>"; });
   }
-  function ask(html, onYes, yesLabel) {
+  function close() { modal.hidden = true; }
+  function ask(html, yesLabel, onYes) {
     box.innerHTML = html + '<div class="two"><button class="btn ghost" id="no">Cancel</button><button class="btn" id="yes">' + yesLabel + "</button></div>";
-    modal.hidden = false; $("no").onclick = function () { modal.hidden = true; };
-    $("yes").onclick = function () { onYes(); };
+    modal.hidden = false; $("no").onclick = close; $("yes").onclick = onYes;
+  }
+  /* every change is confirmed with a 6-digit code sent to the GMD's own chat */
+  function change(path, body, onDone, errBox) {
+    $("yes") && ($("yes").disabled = true);
+    api(path, body).then(function (r) {
+      if (r.status === 202 && r.data.need_code) {
+        box.innerHTML = "<h2 style='margin-top:0'>Confirm with your code</h2><p>" + esc(r.data.message) + '</p><label for="cd">6-digit code</label><input id="cd" inputmode="numeric" maxlength="6" autocomplete="one-time-code"><div class="msg err" id="cmsg"></div><div class="two"><button class="btn ghost" id="no">Cancel</button><button class="btn" id="yes">Confirm</button></div>';
+        $("no").onclick = close;
+        $("yes").onclick = function () { $("yes").disabled = true; var b2 = {}; for (var k in body) { b2[k] = body[k]; } b2.code = $("cd").value; change2(path, b2, onDone); };
+        return;
+      }
+      done(r, onDone, errBox);
+    }).catch(function () { close(); if (errBox) { errBox.className = "msg err"; errBox.textContent = "Connection problem. Please try again."; } });
+  }
+  function change2(path, body, onDone) {
+    api(path, body).then(function (r) {
+      if (r.status === 200) { close(); onDone(r.data); return; }
+      $("yes").disabled = false; $("cmsg").textContent = (r.data && r.data.error) || "Something went wrong.";
+      if (r.status === 400 && r.data && !r.data.need_code) { setTimeout(close, 1800); }
+    });
+  }
+  function done(r, onDone, errBox) {
+    if (r.status === 200) { close(); onDone(r.data); return; }
+    close(); if (errBox) { errBox.className = "msg err"; errBox.textContent = (r.data && r.data.error) || "Something went wrong."; }
   }
   function add() {
-    var body = { username: $("un").value, telegram_id: $("id").value, nin: $("nn").value, first_name: $("fn").value, surname: $("sn").value, note: $("nt").value }, msg = $("addmsg");
-    msg.className = "msg"; msg.textContent = "";
-    if (!(body.username.trim() || body.telegram_id.trim() || body.nin.trim() || body.first_name.trim() || body.surname.trim())) { msg.className = "msg err"; msg.textContent = "Fill in at least one identifier."; return; }
-    ask("<h2 style='margin-top:0'>Lock in this rule?</h2><p>Once locked in, it cannot be edited. The RDS will act on it until you invalidate it.</p>", function () {
-      $("yes").disabled = true;
-      api("/api/denylist/add", body).then(function (r) {
-        modal.hidden = true;
-        if (r.status !== 200) { msg.className = "msg err"; msg.textContent = r.data.error || "Something went wrong."; return; }
-        load();
-      }).catch(function () { modal.hidden = true; msg.className = "msg err"; msg.textContent = "Connection problem. Please try again."; });
-    }, "Lock in");
+    var body = form(), msg = $("addmsg"); msg.className = "msg"; msg.textContent = "";
+    ask("<h2 style='margin-top:0'>Lock in this profile?</h2><p>Once locked in, it cannot be edited. The RDS will act on it until you invalidate it. A bank account will be looked up for its holder's name.</p>", "Continue", function () {
+      change("/api/denylist/add", body, function (d) { load(); }, msg);
+    });
   }
   function invalidate(id) {
-    ask("<h2 style='margin-top:0'>Invalidate rule " + id + "?</h2><p>The RDS will stop acting on it. It stays in the history.</p><label for='why'>Reason (at least 15 characters)</label><textarea id='why' rows='3'></textarea><div class='msg err' id='whymsg'></div>", function () {
-      var why = $("why").value.trim();
-      if (why.length < 15) { $("whymsg").textContent = "Please give a reason of at least 15 characters."; return; }
-      $("yes").disabled = true;
-      api("/api/denylist/invalidate", { id: id, reason: why }).then(function (r) {
-        if (r.status !== 200) { $("yes").disabled = false; $("whymsg").textContent = r.data.error || "Something went wrong."; return; }
-        modal.hidden = true; load();
-      });
-    }, "Invalidate");
+    ask("<h2 style='margin-top:0'>Invalidate this profile?</h2><p>The RDS will stop acting on it. It stays in the history.</p><label for='why'>Reason (at least 15 characters)</label><textarea id='why' rows='3'></textarea><div class='msg err' id='whymsg'></div>", "Invalidate", function () {
+      var why = $("why").value.trim(); if (why.length < 15) { $("whymsg").textContent = "Please give a reason of at least 15 characters."; return; }
+      change("/api/denylist/invalidate", { id: id, reason: why }, function () { load(); }, $("whymsg"));
+    });
+  }
+  function review(key, decision) {
+    ask("<h2 style='margin-top:0'>" + (decision === "clear" ? "Clear this person?" : "Uphold this block?") + "</h2><p>" + (decision === "clear" ? "They will be let in and may start Lead Profiling again." : "The block stays.") + "</p><label for='why'>Reason (at least 15 characters)</label><textarea id='why' rows='3'></textarea><div class='msg err' id='whymsg'></div>", decision === "clear" ? "Clear" : "Uphold", function () {
+      var why = $("why").value.trim(); if (why.length < 15) { $("whymsg").textContent = "Please give a reason of at least 15 characters."; return; }
+      change("/api/denylist/review", { key: key, decision: decision, reason: why }, function () { load(); }, $("whymsg"));
+    });
   }
   var started = false;
   function go() { if (started) { return; } started = true; load(); }

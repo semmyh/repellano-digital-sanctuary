@@ -6,6 +6,7 @@ from pathlib import Path
 
 from aiohttp import web
 
+import security
 import terms
 import tgauth
 
@@ -35,7 +36,7 @@ def _json(data: dict, status: int = 200) -> web.Response:
 
 
 def _member(request: web.Request):
-    return tgauth.validate_init_data(request.headers.get("X-Telegram-Init-Data", ""), os.getenv("BOT_TOKEN", "").strip())
+    return security.authenticate(request)[0]
 
 
 async def page(request: web.Request) -> web.Response:
@@ -51,9 +52,9 @@ async def page(request: web.Request) -> web.Response:
 
 
 async def _run(request: web.Request, call):
-    user = _member(request)
+    user, why = security.authenticate(request)
     if not user:
-        return _json({"error": "unauthorized"}, 401)
+        return _json({"error": why}, 401)
     try:
         status, data = await call(user["id"])
     except Exception:
@@ -87,7 +88,7 @@ async def api_sign(request: web.Request) -> web.Response:
         body = await request.json()
     except Exception:
         return _json({"error": "bad request"}, 400)
-    ip = request.headers.get("X-Forwarded-For", "").split(",")[0].strip() or (request.remote or "")
+    ip = security.client_ip(request)                 # the trusted address (read from the right of X-Forwarded-For)
     ua = request.headers.get("User-Agent", "")
     return await _run(request, lambda uid: terms.api_sign(uid, body, ip, ua))
 

@@ -1,4 +1,4 @@
-# Repellano Digital Sanctuary (RDS) - file guide (release 2026-12-14a)
+# Repellano Digital Sanctuary (RDS) - file guide (release 2026-12-19a)
 
 Put every file in ONE folder (next to bot.py), commit and push; Render redeploys by itself. version.py needs no editing: it builds its label from Render's commit id.
 
@@ -9,6 +9,69 @@ Put every file in ONE folder (next to bot.py), commit and push; Render redeploys
 - vault.py          AES-256 vault for NINs and photo tokens (needs VAULT_KEY)
 - otp.py, emailer.py   the email code at T&C signing (switched on by OTP_REQUIRED=1)
 - fraud_job.py, fsso2_service.py, fsso2_bank.py   from the earlier releases
+
+## New in 19a: Express Admission (express.py, express_web.py, express.html, plus changes in bot.py, profiling*.py, terms.py, onboarding.html, fraud*.py, denylist.py, security.py, rules_engine.py, readiness.py)
+- An Executive (the GMD 5 slots a year, each ED 3, each CEO 2) opens /express, ticks the vouching ribbon, and submits a person's full name, Telegram username and NIN
+  (confirmed with a code sent to the Executive's own chat). The person must have finished the Anthem, the Introduction and the Terms.
+- The person is alerted, confirms the NIN, gives the one bank account (the holder's name must match), accepts the condition, and is admitted. The Executive owns the lead.
+- The denylist still applies. A confirmed breach by an Express member is reported as a LIFETIME BAN, with no waiver. Nothing falls on the Executive.
+- rules_engine.onboarding_open() is the single place for "when onboarding is open". It is always open until you tell us the rule.
+
+## New in 18a: the hardening release (security.py, requirements.txt, bot.py, *_web.py, pages, readiness.py)
+- Rate limits per member and per address; stricter on the NIN + selfie step, the codes, signing and GMD changes. A refused call returns "Too many requests".
+- Browser security headers on every answer, and a Content-Security-Policy that allows each page's own scripts by hash. It starts in REPORT-ONLY mode:
+  deploy, open every page in Telegram, look in the Render log for "CSP violation" lines, then set CSP_MODE=enforce on Render.
+- Signed Telegram data is accepted for 1 hour on the GMD pages, 4 hours on identity and money steps, 24 hours elsewhere. An old page says "Session expired".
+- The signing-evidence IP is read from the right of X-Forwarded-For (set TRUSTED_PROXY_HOPS if /readiness shows the wrong address).
+- requirements.txt now has version ranges. /readiness prints the exact installed versions, so you can pin them with ==.
+IF YOUR requirements.txt ALREADY HAS EXACT VERSIONS, KEEP YOURS and only add any package that is missing.
+
+## New in 17b: the face check is Korapay's selfie-to-NIN matching (providers.py, profiling.py, onboarding.html, readiness.py, fraud.py)
+- Gate 1 is now only the Telegram account-age check (and the denylist). The selfie is taken at Gate 2 and sent to Korapay with the NIN, which compares it with
+  the NIN holder's government photo and returns match + confidence. Only that result is kept: no selfie and no government photo are stored.
+- The member must tick a consent box. Two retakes are allowed; the third failure disqualifies (reason 12 "Photo Match" for a mismatch, reason 2 for a photo that cannot be read).
+- Facial matching must be switched on for the Korapay account. FACE_MIN_CONFIDENCE (default 0) can add a stricter score on top of Korapay's own match.
+- The separate "photo check" provider is gone, so /readiness no longer asks for it.
+
+## New in 17a: the two-clue denylist (denylist.py, denylist.html, denylist_web.py, profiling.py, providers.py, onboarding.html, readiness.py, bot.py)
+- A person is stopped only when 2 separate clues match the SAME profile (name, Telegram ID or username, phone, bank account, NIN). One coincidence never blocks.
+- The GMD page takes a name, phone, Telegram ID/username, bank + account number, NIN; a bank account brings its holder's name (Korapay name lookup).
+- Phone, NUBAN and NIN are kept only as keyed fingerprints. Every change needs a 6-digit code sent to the GMD's own Telegram chat (DENYLIST_2FA=0 turns it off, for tests only).
+- Blocks appear under "Blocks to review": the GMD clears a person (they restart onboarding) or upholds the block, with a reason.
+- Gate 2 of onboarding now also asks for a phone number, a bank and a 10-digit account number; the account name must match the NIN name.
+- OLD single-clue profiles are NOT carried over: re-enter any you still need.
+
+## New in 16c: Privacy Policy, Korapay NIN check, Telegram account-age check
+- privacy_policy.md   your Privacy Policy version 1 (the /privacy page shows it)
+- providers.py        KorapayIdentity: the NIN lookup. Live as soon as KORAPAY_SECRET_KEY is set. TEST WITH KORAPAY'S TEST KEY FIRST.
+- telegram_age.py + telegram_anchors.json   account age from the Telegram ID by interpolation. telegram_anchors.json is EMPTY ([]): fill it from the
+  open-source dataset (MIT licence), e.g. data/tg_points.json of github.com/WizardLoop/CreationDate, then keep it current with /anchor ID DATE.
+- readiness.py, bot.py   /readiness now reports the real state of both checks; new GMD commands /anchor and /anchors.
+Still not connected: the face-photo check.
+
+## New in 16b: the go-live check (readiness.py and bot.py)
+The GMD sends /readiness to the bot and gets a plain checklist (database, Terms text and TERMS_LIVE, Privacy Policy file, the three profiling checks,
+VAULT_KEY, email code, URLs, GMD_IDS ...) ending in READY or NOT READY. It changes nothing.
+
+## New in 16a: Terms v3.1 (terms_text.md only)
+Four edits to your v3: clause 26 limited to rules with a waiver privilege (clause 34), 180 days in clauses 17 and 24, and "this agreement" in clause 32.
+The version label is now v3.1. See Terms_v3_review.md.
+
+## New in 15a: your Terms and Conditions version 3 (terms_text.md and terms_text.py)
+terms_text.md is your RDS_T_C_Document.txt: 37 clauses, 55 paragraphs, 18 blocks. The drafting header and the "Recommended way..." notes are left out.
+The reader now also joins a lone "Purpose." / "Preamble." line to the paragraph after it. The text passes every completeness check, so TERMS_LIVE=1 is allowed
+once counsel has reviewed it. See Terms_v3_review.md.
+
+## New in 14c: the Terms reader shows blocks of 2 to 4 PARAGRAPHS (27 blocks for the current text)
+Replace terms_text.py, terms.py, terms.html (terms_text.md is unchanged). A block that starts in the middle of a clause is headed "(continued)".
+The reader also reports a missing "Annex A". The Terms file is still incomplete: no clause after 22, no Schedule, no Annex A.
+
+## New in 14b: your real Terms and Conditions (terms_text.md, terms_text.py, terms.py, terms.html)
+terms_text.md is built from Terms & Conditions.txt (clauses 1 to 22). The reader now keeps the PREAMBLE and PURPOSE (shown as the first item), keeps
+"PART A / PART B" headings, rejoins sentences the source broke across lines (no word is changed), and treats only a "Part ... change log / notes"
+as the end of the text. It also refuses to go live (TERMS_LIVE=1) while the text refers to a clause that does not exist or stops mid-sentence.
+TERMS_MIN_CLAUSES (default 20) replaces the old fixed 30.
+THE SOURCE TEXT IS INCOMPLETE: it stops inside clause 22.1 and refers to clauses 26, 30, 31, 44 and 49. Do NOT set TERMS_LIVE=1 until the full text is in.
 
 ## New in 14a: the bot refuses to start without its database (db.py and bot.py only)
 If DATABASE_URL is set but 'asyncpg' is missing, or the database cannot be reached after 4 tries (5 seconds apart), the bot stops with a clear

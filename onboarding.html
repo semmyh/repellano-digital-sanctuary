@@ -77,7 +77,7 @@
   /* ---- the answer to any call: show what the server says to do next ---- */
   function handle(r) {
     var d = r.data || {};
-    if (r.status === 401) { return notice("Open this inside Telegram", "Please open this page from the button in your chat with the Repellano bot."); }
+    if (r.status === 401) { return (r.data && r.data.error === "expired") ? notice("Session expired", "For your security this page closes after a while. Please close it and open it again from the button in your chat.") : notice("Open this inside Telegram", "Please open this page from the button in your chat with the Repellano bot."); }
     if (d.gate) { return notice("One step first", d.gate === "terms" ? "Please sign the Terms and Conditions first." : d.gate === "portal" ? "Please finish the Corporate Portal first." : "Please start with the Anthem in your chat."); }
     if (d.pending) { return notice("Not available yet", d.pending, "Try again", member); }
     return false;
@@ -88,6 +88,7 @@
     api("/api/onboarding/state").then(function (r) { if (handle(r) !== false) { return; } show(r.data); }).catch(function () { notice("Connection problem", "Please check your connection and try again.", "Try again", member); });
   }
   function show(v) {
+    if (v.status === "express") { return expressForm(v); }
     if (v.status === "disqualified") { return notice("Disqualified", v.reason + (v.until ? "\n\nYou may return after " + String(v.until).slice(0, 10) + "." : ""), "Close", close); }
     if (v.status === "approved") { return notice("Approved", "Your application is approved. Your next step, the Mutual Service Level Agreements, will appear in your chat shortly.", "Close", close); }
     if (v.status === "awaiting_guarantor") { return waiting(v); }
@@ -96,18 +97,37 @@
     if (v.gate === 2) { return gate2(v); }
     gate3(v);
   }
+  function expressForm(v) {
+    m.innerHTML = "<h1>Express Admission</h1><p>An Executive has approved you, " + esc(v.first_name) + ". Please confirm your NIN and give the ONE bank account you will use for every FSSO except FSSO2, for as long as you are a member.</p>" +
+      '<label for="nn">Your NIN (11 digits)</label><input id="nn" inputmode="numeric" autocomplete="off">' +
+      '<label for="bk">Your bank</label><select id="bk"><option value="">Loading banks…</option></select>' +
+      '<label for="ac">Account number (10 digits, in your own name)</label><input id="ac" inputmode="numeric" maxlength="10" autocomplete="off">' +
+      '<label style="display:flex;gap:10px;align-items:flex-start;font-weight:400;margin-top:16px"><input id="cs" type="checkbox" style="width:auto;margin-top:5px"><span>' + esc(v.accept_text) + "</span></label>" +
+      '<div class="msg" id="msg" role="alert"></div><button class="btn" id="go">Submit</button>';
+    api("/api/onboarding/banks").then(function (r) {
+      var sel = $("bk"); if (!sel) { return; }
+      if (r.status !== 200 || !r.data.banks) { sel.innerHTML = "<option value=''>Bank list not available yet</option>"; return; }
+      sel.innerHTML = "<option value=''>Choose your bank</option>" + r.data.banks.map(function (b) { return "<option value='" + esc(b.code) + "'>" + esc(b.name) + "</option>"; }).join("");
+    });
+    $("go").onclick = function () {
+      if (!$("cs").checked) { return msg("Please tick the box to accept the condition of Express Admission."); }
+      busy(true, "Checking…"); msg("");
+      api("/api/onboarding/express", { nin: $("nn").value, bank_code: $("bk").value, account_number: $("ac").value, accept: true }).then(function (r) {
+        if (handle(r) !== false) { return; }
+        if (r.status !== 200) { busy(false, "Submit"); return msg(r.data.error || "Something went wrong."); }
+        show(r.data);
+      }).catch(function () { busy(false, "Submit"); msg("Connection problem. Please try again."); });
+    };
+  }
   function close() { try { if (tg && tg.close) { tg.close(); } } catch (e) {} }
 
   function gate1() {
-    m.innerHTML = steps(1) + "<h1>Your account and photo</h1><p>First we check your Telegram account. Then please delete your old profile picture and take a fresh photo of your face.</p>" +
-      '<label for="ph">Take a photo</label><input id="ph" type="file" accept="image/*" capture="user"><div class="msg" id="msg" role="alert"></div><button class="btn" id="go">Continue</button>';
+    m.innerHTML = steps(1) + "<h1>Your Telegram account</h1><p>First we check that your Telegram account meets our security rule. This takes a moment.</p>" +
+      '<div class="msg" id="msg" role="alert"></div><button class="btn" id="go">Check my account</button>';
     $("go").onclick = function () {
-      var f = $("ph").files && $("ph").files[0]; if (!f) { return msg("Please take a photo of your face first."); }
       busy(true, "Checking…"); msg("");
-      shrink(f, function (b64) {
-        api("/api/onboarding/gate1", { photo: b64 }).then(function (r) { if (handle(r) !== false) { return; } if (r.status !== 200) { busy(false, "Continue"); return msg(r.data.error || "Something went wrong."); } show(r.data); })
-          .catch(function () { busy(false, "Continue"); msg("Connection problem. Please try again."); });
-      });
+      api("/api/onboarding/gate1", {}).then(function (r) { if (handle(r) !== false) { return; } if (r.status !== 200) { busy(false, "Check my account"); return msg(r.data.error || "Something went wrong."); } show(r.data); })
+        .catch(function () { busy(false, "Check my account"); msg("Connection problem. Please try again."); });
     };
   }
   function shrink(file, done) {
@@ -116,7 +136,7 @@
       var s = Math.min(1, 900 / Math.max(img.width, img.height)), c = document.createElement("canvas"); c.width = Math.round(img.width * s); c.height = Math.round(img.height * s);
       c.getContext("2d").drawImage(img, 0, 0, c.width, c.height); URL.revokeObjectURL(url); done(c.toDataURL("image/jpeg", 0.85).split(",")[1]);
     };
-    img.onerror = function () { busy(false, "Continue"); msg("That photo could not be read. Please try again."); };
+    img.onerror = function () { busy(false, "Verify and continue"); msg("That photo could not be read. Please try again."); };
     img.src = url;
   }
 
@@ -127,13 +147,28 @@
       '<label for="em">Email (the one you signed the Terms with)</label><input id="em" type="email" autocomplete="off">' +
       '<label for="db">Date of birth</label><input id="db" type="date">' +
       '<label for="nn">NIN (11 digits)</label><input id="nn" inputmode="numeric" autocomplete="off">' +
+      '<label for="ph">Phone number</label><input id="ph" type="tel" inputmode="tel" placeholder="0803 123 4567" autocomplete="off">' +
+      '<label for="bk">Your bank</label><select id="bk"><option value="">Loading banks…</option></select>' +
+      '<label for="ac">Account number (10 digits, in your own name)</label><input id="ac" inputmode="numeric" maxlength="10" autocomplete="off">' +
       '<label for="ex">Referring executive</label><select id="ex">' + opts + "</select>" +
+      '<label for="sf">Your selfie</label><p class="muted" style="margin:0 0 6px">Face the camera in good light, with no hat or glasses. We compare it with the photo on your NIN record.</p><input id="sf" type="file" accept="image/*" capture="user">' +
+      '<label style="display:flex;gap:10px;align-items:flex-start;font-weight:400;margin-top:16px"><input id="cs" type="checkbox" style="width:auto;margin-top:5px"><span>I agree that Repellano may check my NIN and compare my selfie with the photo on my NIN record.</span></label>' +
       '<div class="msg" id="msg" role="alert"></div><button class="btn" id="go">Verify and continue</button>';
+    api("/api/onboarding/banks").then(function (r) {
+      var sel = $("bk"); if (!sel) { return; }
+      if (r.status !== 200 || !r.data.banks) { sel.innerHTML = "<option value=''>Bank list not available yet</option>"; return; }
+      sel.innerHTML = "<option value=''>Choose your bank</option>" + r.data.banks.map(function (b) { return "<option value='" + esc(b.code) + "'>" + esc(b.name) + "</option>"; }).join("");
+    });
     $("go").onclick = function () {
+      var f = $("sf").files && $("sf").files[0];
+      if (!$("cs").checked) { return msg("Please tick the box to agree to the NIN and selfie check."); }
+      if (!f) { return msg("Please take your selfie first."); }
       busy(true, "Verifying…"); msg("");
-      api("/api/onboarding/gate2", { full_name: $("fn").value, email: $("em").value, dob: $("db").value, nin: $("nn").value, executive: $("ex").value }).then(function (r) {
-        if (handle(r) !== false) { return; } if (r.status !== 200) { busy(false, "Verify and continue"); return msg(r.data.error || "Something went wrong."); } show(r.data);
-      }).catch(function () { busy(false, "Verify and continue"); msg("Connection problem. Please try again."); });
+      shrink(f, function (b64) {
+        api("/api/onboarding/gate2", { full_name: $("fn").value, email: $("em").value, dob: $("db").value, nin: $("nn").value, executive: $("ex").value, phone: $("ph").value, bank_code: $("bk").value, account_number: $("ac").value, photo: b64, consent: true }).then(function (r) {
+          if (handle(r) !== false) { return; } if (r.status !== 200) { busy(false, "Verify and continue"); return msg(r.data.error || "Something went wrong."); } show(r.data);
+        }).catch(function () { busy(false, "Verify and continue"); msg("Connection problem. Please try again."); });
+      });
     };
   }
 

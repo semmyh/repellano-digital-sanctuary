@@ -7,6 +7,7 @@ from pathlib import Path
 from aiohttp import web
 
 import msla
+import security
 import tgauth
 
 log = logging.getLogger("repellano.msla.web")
@@ -38,9 +39,9 @@ async def page(request: web.Request) -> web.Response:
 
 
 async def _run(request: web.Request, call):
-    user = tgauth.validate_init_data(request.headers.get("X-Telegram-Init-Data", ""), os.getenv("BOT_TOKEN", "").strip())
+    user, why = security.authenticate(request)
     if not user:
-        return _json({"error": "unauthorized"}, 401)
+        return _json({"error": why}, 401)
     try:
         status, data = await call(user["id"])
     except Exception:

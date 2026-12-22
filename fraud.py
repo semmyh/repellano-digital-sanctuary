@@ -37,6 +37,7 @@ SIGNALS = {
     "multiple_accounts_suspected":   (3.0, False, "The same person appears to hold more than one RDS profile."),
     "waiver_repeated":               (2.0, False, "Waivers were requested repeatedly for the same rule."),
     "negative_attestation":          (2.0, False, "The guarantor gave a negative character attestation."),
+    "face_mismatch":                 (3.0, False, "The selfie did not match the photo on the NIN record after repeated tries."),
     "bank_loan_misuse":              (3.0, False, "The N20,000 deposit loan was not used to place the security deposit in time."),
     "bank_loan_default":             (2.0, False, "The deposit loan was not repaid after the security deposit was forfeited."),
     # confirmed deceit: straight to actual fraud
@@ -81,7 +82,12 @@ def recipients(level: str) -> list[str]:
     return {"clear": [], "notice": ["executive"], "near_fraud": ["gmd", "executive"], "actual_fraud": ["gmd", "executive"]}[level]
 
 
-def recommended_action(level: str) -> str:
+def recommended_action(level: str, express: bool = False) -> str:
+    if express and level == "actual_fraud":
+        return ("EXPRESS ADMISSION MEMBER: a confirmed breach of character means a lifetime ban, with no parole and no second opportunity, "
+                "with the GMD's approval. No consequence falls on the sponsoring Executive.")
+    if express and level == "near_fraud":
+        return "Review the member's file now. This is an Express Admission member: there is no waiver."
     return {
         "clear": "No action.",
         "notice": "Keep an eye on it. No action is needed yet.",
@@ -90,7 +96,7 @@ def recommended_action(level: str) -> str:
     }[level]
 
 
-def scan(members: dict, previous_levels: dict, now: datetime) -> list[dict]:
+def scan(members: dict, previous_levels: dict, now: datetime, express_ids=frozenset()) -> list[dict]:
     """members: {telegram_id: events}; previous_levels: {telegram_id: level}.
     Returns a report for every member whose level went up (so nobody is reported twice for the same thing)."""
     reports = []
@@ -100,13 +106,13 @@ def scan(members: dict, previous_levels: dict, now: datetime) -> list[dict]:
         if progression(before, result["level"]) == "escalated":
             reports.append({"telegram_id": tid, "from": before, "to": result["level"], "score": result["score"],
                             "reasons": result["reasons"], "tell": recipients(result["level"]),
-                            "action": recommended_action(result["level"])})
+                            "action": recommended_action(result["level"], tid in express_ids), "express": tid in express_ids})
     return reports
 
 
 def report_text(report: dict, member_name: str) -> str:
     label = {"notice": "NOTICE", "near_fraud": "NEAR-FRAUD", "actual_fraud": "ACTUAL FRAUD"}[report["to"]]
-    lines = [f"{label}: {member_name} moved from {report['from'].replace('_', ' ')} to {report['to'].replace('_', ' ')} (score {report['score']})."]
+    lines = [f"{label}: {member_name}{' (Express Admission member)' if report.get('express') else ''} moved from {report['from'].replace('_', ' ')} to {report['to'].replace('_', ' ')} (score {report['score']})."]
     lines += [f"- {r}" for r in report["reasons"]]
     lines.append(f"Recommended: {report['action']}")
     return "\n".join(lines)
@@ -130,4 +136,8 @@ if __name__ == "__main__":
     reps = scan(ev, {1: "near_fraud", 3: "near_fraud"}, now)
     assert [r["telegram_id"] for r in reps] == [3] and reps[0]["to"] == "actual_fraud"                  # 1 is unchanged, 2 is clear, 3 escalated
     assert "ACTUAL FRAUD" in report_text(reps[0], "Ada") and "confirmed forged" in report_text(reps[0], "Ada")
+    assert recommended_action("actual_fraud", True).startswith("EXPRESS ADMISSION MEMBER") and "lifetime ban" in recommended_action("actual_fraud", True)
+    assert recommended_action("near_fraud", True).endswith("no waiver.") and recommended_action("notice", True) == recommended_action("notice")
+    rep = scan({9: [{"kind": "document_forged_confirmed", "at": d(1)}]}, {}, now, express_ids={9})[0]
+    assert rep["express"] and "lifetime ban" in rep["action"] and "Express Admission member" in report_text(rep, "Ada")
     print("fraud ladder self-check passed")

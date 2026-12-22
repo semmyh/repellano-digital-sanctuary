@@ -27,12 +27,17 @@ import denylist
 import denylist_web
 import overrides
 import executives
+import express
+import express_web
 import fraud_job
 import msla
 import msla_web
 import privacy_web
 import profiling
 import profiling_web
+import readiness
+import security
+import telegram_age
 import version
 from rules_engine import LAGOS
 
@@ -327,6 +332,10 @@ async def begin_flow(user_id: int, name: str, trigger_msg_id: int | None) -> Non
 async def cmd_start(message: Message) -> None:
     user_id = message.from_user.id
     log.info("/start received from %s", user_id)
+    try:
+        await express.remember(user_id, message.from_user.username)       # so an Executive's approval can reach this person
+    except Exception:
+        log.exception("Could not remember the username")
     parts = (message.text or "").split(maxsplit=1)
     payload = parts[1].strip() if len(parts) > 1 else ""
     if payload.startswith("g_"):                          # a guarantor opening the secure link their friend sent
@@ -338,6 +347,55 @@ async def cmd_start(message: Message) -> None:
 @dp.message(Command("myid"))
 async def cmd_myid(message: Message) -> None:
     await message.answer(f"Your Telegram ID: {message.from_user.id}", parse_mode=None)
+
+
+@dp.message(Command("readiness"))
+async def cmd_readiness(message: Message) -> None:
+    """GMD only: a plain go-live checklist. It changes nothing."""
+    if not overrides.is_gmd(message.from_user.id):
+        return
+    await message.answer(await readiness.text(), parse_mode=None)
+
+
+@dp.message(Command("anchor"))
+async def cmd_anchor(message: Message) -> None:
+    """GMD only: /anchor 7890123456 2026-12-01  teaches the account-age check that Telegram ID was created on that date.
+    Create a brand-new Telegram account, read its ID, and add it with today's date, now and then, to keep the table current."""
+    if not overrides.is_gmd(message.from_user.id):
+        return
+    parts = (message.text or "").split()
+    try:
+        ok, text = await telegram_age.add_anchor(int(parts[1]), __import__("datetime").date.fromisoformat(parts[2]))
+    except (IndexError, ValueError):
+        ok, text = False, "Usage: /anchor TELEGRAM_ID YYYY-MM-DD   for example  /anchor 7890123456 2026-12-01"
+    if ok:
+        getattr(profiling.providers.account_age, "reset_cache", lambda: None)()
+    await message.answer(text, parse_mode=None)
+
+
+@dp.message(Command("anchors"))
+async def cmd_anchors(message: Message) -> None:
+    if not overrides.is_gmd(message.from_user.id):
+        return
+    age = profiling.providers.account_age
+    if hasattr(age, "status"):
+        await message.answer((await age.status())[1], parse_mode=None)
+    else:
+        await message.answer("The account-age check is not the ID-based one.", parse_mode=None)
+
+
+@dp.message(Command("express"))
+async def cmd_express(message: Message) -> None:
+    """Executives only (the GMD, and any ED or CEO linked with /setexec): opens the Express Admission portal."""
+    if not await express.exec_of(message.from_user.id):
+        return
+    url = express.express_url()
+    if not url.startswith("https://"):
+        await message.answer("The Express Admission portal is being prepared. Please try again shortly.", parse_mode=None)
+        return
+    from aiogram.types import InlineKeyboardMarkup, InlineKeyboardButton, WebAppInfo
+    await message.answer("Tap the button to open the Express Admission portal.", parse_mode=None,
+                         reply_markup=InlineKeyboardMarkup(inline_keyboard=[[InlineKeyboardButton(text="⚡ Open Express Admission", web_app=WebAppInfo(url=url))]]))
 
 
 @dp.message(Command("setexec"))
@@ -696,7 +754,7 @@ async def health_handler(request):
 
 
 async def start_web_server():
-    app = web.Application(client_max_size=4 * 1024 ** 2)      # room for the face photo
+    app = web.Application(client_max_size=4 * 1024 ** 2, middlewares=[security.middleware])      # room for the selfie; limits and headers on everything
     app.router.add_get("/", health_handler)
     app.router.add_get("/portal", portal.portal_page)
     app.router.add_get("/api/progress", portal.api_get_progress)
@@ -709,6 +767,12 @@ async def start_web_server():
     app.router.add_post("/api/terms/sign", terms_web.api_sign)
     app.router.add_post("/api/terms/otp/send", terms_web.api_otp_send)
     app.router.add_post("/api/terms/otp/verify", terms_web.api_otp_verify)
+    app.router.add_post("/csp-report", security.csp_report)
+    app.router.add_get("/express", express_web.page)
+    app.router.add_get("/api/express/state", express_web.api_state)
+    app.router.add_post("/api/express/submit", express_web.api_submit)
+    app.router.add_post("/api/express/cancel", express_web.api_cancel)
+    app.router.add_post("/api/onboarding/express", profiling_web.api_express)
     app.router.add_get("/msla", msla_web.page)
     app.router.add_get("/api/msla/state", msla_web.api_state)
     app.router.add_post("/api/msla/read", msla_web.api_read)
@@ -726,6 +790,9 @@ async def start_web_server():
     app.router.add_get("/api/denylist", denylist_web.api_list)
     app.router.add_post("/api/denylist/add", denylist_web.api_add)
     app.router.add_post("/api/denylist/invalidate", denylist_web.api_invalidate)
+    app.router.add_post("/api/denylist/review", denylist_web.api_review)
+    app.router.add_get("/api/denylist/banks", denylist_web.api_banks)
+    app.router.add_get("/api/onboarding/banks", profiling_web.api_banks)
     runner = web.AppRunner(app)
     await runner.setup()
     port = int(os.getenv("PORT", "10000"))
@@ -750,6 +817,8 @@ async def main():
     if not os.getenv("DENYLIST_PEPPER", "").strip():
         log.warning("DENYLIST_PEPPER is not set: saved NIN fingerprints will stop matching if BOT_TOKEN ever changes. Set it once on Render and never change it.")
     profiling.bot = bot
+    denylist.bot = bot                                   # sends the GMD's confirmation codes
+    denylist.on_cleared = profiling.restart_after_review
     msla.bot = bot
     try:
         profiling.bot_username = (await bot.get_me()).username or ""

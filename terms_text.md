@@ -1,258 +1,187 @@
-<!-- Version 0.9: INCOMPLETE source text (it stops inside clause 22 and refers to clauses 26, 30 and 31). Replace with the full document. -->
+<!-- RDS Terms and Conditions (T&C): version 3.1 draft for approval. It is version 3 with four edits made on 16 Dec 2026: clause 26 limited to rules that carry a waiver privilege (clause 34), 180 days in clauses 17 and 24, and "this agreement" in lower case. The drafting header and the 'Recommended way to show and sign it' notes of the source file are not member text and were left out. -->
 
-REPELLANO NIGERIA LIMITED
-TERMS & CONDITIONS OF SERVICE
-Abbreviation: "T&C"
+Repellano Digital Sanctuary: Terms and Conditions of Service
 
+Before you continue, please read and accept these Terms and Conditions. After you accept, you will complete the identity and guarantor checks.
 
-PREAMBLE
+Purpose.
 
-The Client is informed that the Client has passed the Company's checks and is welcome into the Repellano Digital Sanctuary, subject to reading and accepting these Terms & Conditions.
+To protect the Client from loss of the Client's own money, and to indemnify Repellano Nigeria Limited and any of its Executives against any loss of funds that may arise now or in the future from forex trading activities under these terms.
 
-PURPOSE
+1. Acceptance of Terms.
 
-To place the risk of forex trading on the Company rather than on the Client, so that the Client is protected against personal financial loss, while ensuring that the Client remains answerable for the Client's own breach, fraud or misrepresentation.
+By executing this agreement, you (the "Client") agree to be legally bound by the terms and conditions governing the business relationship with Repellano Nigeria Limited ("Repellano" or "the Company"). These terms apply to every Financial Support Service Offering (FSSO) in the Repellano Digital Sanctuary (RDS).
 
+2. Risk Disclosure and Acknowledgment.
 
-PART A - GENERAL
+The Client acknowledges having conducted a comprehensive risk assessment of Foreign Exchange (Forex) trading. The Client understands and admits that Forex trading involves significant risk and that past performance is not indicative of future results. Repellano describes its approach as "zero-risk" to mean only this: the Client never uses personal money to trade, and Repellano absorbs trading losses on the capital it provides (clause 10). It does not mean that any trade will win, that any profit is guaranteed, or that the Client cannot lose the benefits and entitlements described in these terms.
 
-1. DEFINITIONS AND INTERPRETATION
+3. Commencement of Engagement.
 
-1.1 In this T&C, unless the context requires otherwise:
+The Client acknowledges that this engagement represents a new Forex trading journey with the Company, independent of any prior experience or historical trading activity in the Forex market.
 
-"Admin Fee" means the non-refundable fee payable for an FSSO, as set out in the Schedule.
-"CEO" and "ED" mean a Chief Executive Officer and an Executive Director of the Company respectively.
-"Client" means the person who accepts this T&C, and includes a Registered Lead and a Paid, VIP, Resident or Citizen member.
-"Company", "RNL" or "Repellano" means Repellano Nigeria Limited.
-"Escrow" means the secure digital escrow account held by a third-party processor (for example, Korapay) in which the Security Deposit is kept.
-"Executive" means the GMD, an ED, a CEO, and the Company's directors, officers, employees, agents and affiliates.
-"FET" or "Final Equity Target" means the equity figure set for an FSSO in the Schedule, being the last target in a series and not the sum of all interim targets.
-"FSSO" means a Financial Support Service Offering, being one of the 35 offerings described in the Schedule.
-"Gifted Loan" means the Seed Capital and any profit share, cash loan or gift advanced by the Company to the Client.
-"GMD" means the Group Managing Director.
-"Linked Account" means the Client's own trading account, opened with an approved FX broker and funded from the Gifted Loan.
-"LOSS" and "WIN" mean, respectively, a trade cycle that ends below its target and a trade cycle that ends at or above its target.
-"Master Account" means the Company's dedicated MT4 or MT5 account for an FSSO.
-"Place" means an active FSSO duration, held from the moment trading commences until the end of that duration and the 14-day pause that follows.
-"RDS" or "the Sanctuary" means the Repellano Digital Sanctuary.
-"Schedule" means the FSSO Fee, Duration and Funding Schedule, reproduced at Annex A and maintained under the General Rules.
-"Security Deposit" means the refundable US$10 deposit described in clause 17.
-"Seed Capital" means the US$10 trading loan provided by the Company under clause 10.
-"Tier" means the Client's membership tier: Registered Lead, Paid, VIP, Resident or Citizen.
+4. Non-Custodial Policy.
 
-1.2 Headings are for convenience only. The singular includes the plural and the plural the singular. "Including" means "including without limitation".
+Repellano does not collect or hold the Client's money in advance, and does not trade with the Client's personal funds. The only money the Client places before starting is the refundable $10 Security Deposit, which is held by an independent escrow provider and is never collected by Repellano (clause 8). The one-time application fee for VIP, Resident or Citizen status is paid only if the Client chooses to upgrade (clause 18).
 
-1.3 Naira amounts are converted to United States dollars at the escrow provider's rate at the time of settlement. References to "US$" and "N" are to United States dollars and Nigerian naira respectively.
+5. Seed Capital and Funding Restrictions.
 
-1.4 This T&C is gender-neutral, and "Client" applies to any gender.
+The Client agrees to NEVER use personal funds for trading with Repellano's digital forex trading software. FSSO1 is founded on a $10 Seed Capital provided by Repellano Nigeria Limited. Every later FSSO is funded from the loan/gift (Repellano's money) described in clause 7, within the limits in clause 13.
 
-2. ACCEPTANCE OF TERMS
+6. Classification of Initial Forex Trading Profits as Business Loans.
 
-2.1 By executing this Agreement, the Client agrees to be legally bound by this T&C and by the General Rules.
+Upon acceptance of the $10 Seed Capital, the Client agrees that the profit generated from the first trading cycle and any further cycles is shared between Repellano and the Client in the proportions set for that FSSO in its schedule, which is shown to the Client before the FSSO starts. The Client's share is classified as a loan/gift (Repellano's money) from Repellano (clause 7). The Client's share, or part of it, may be used by the Client to maintain and expand the business relationship with the Company.
 
-2.2 The Client confirms having read this T&C in full, in blocks of three to four clauses as presented in the RDS, and having had the opportunity to ask questions before accepting.
+7. Classification of Subsequent Profits as Business Loans.
 
-2.3 Acceptance is given by typing the Client's registered email address in CAPITAL LETTERS in the designated field, confirmed by a one-time code sent
-to that email. The Client receives a copy of this T&C and a receipt in the chat.
+(a) The Client acknowledges that all subsequent profits generated with the first two FSSOs and other FSSOs of their choice are classified as loans/gifts from Repellano. These funds or part thereof may be utilized by the Client to access other FSSOs which address their respective specific financial needs.
 
-3. ELECTRONIC CONTRACTING AND SIGNATURE
+(b) Repellano does not ask for the loan/gift (Repellano's money) to be repaid. The Client may walk away with it or spend it, but it remains Repellano's money placed in the Client's hands. A Client who returns later is reminded of the total lifetime loan/gift (Repellano's money) held, will receive no new loan from the Company, and funds the designated linked trading account from that loan/gift (Repellano's money).
 
-3.1 The Client consents to contract electronically and agrees that the Client's registered email address, typed in CAPITAL LETTERS in the designated field and confirmed by a one-time code, constitutes the Client's electronic signature and full legal acceptance of this T&C for the duration of the business relationship.
+(c) If the Client walks away with the loan/gift (Repellano's money), Repellano assumes the Client is not interested in advancing in the RDS. The Client may return later as described in (b).
 
-3.2 The Client agrees that electronic records of acceptance, including the record described in clause 49, are admissible and sufficient evidence of acceptance.
+8. Security Deposit and Escrow.
 
-4. ELIGIBILITY
+The Client's $10 security deposit is held in a secure digital escrow account managed by a designated third-party processor (for example, Korapay). Repellano never collects it or trades with it. The deposit stays in escrow, untouched, through every LOSS cycle. It is returned to the Client on the Client's first WIN, or if the Client chooses to stop after a LOSS. Repellano may keep the deposit only in the case described in clause 9, where the Client walks away with the $10 loan.
 
-4.1 The Client is at least 20 years of age and has full legal capacity to enter into this Agreement.
+9. One-Hour Funding Rule: Walking Away with the Loan.
 
-4.2 Each FSSO has its own age limit, running from 20 to 35 as set out in the Schedule. An FSSO's limit overrides the baseline of 20, and the Client must be pre-qualified for an FSSO before running it.
+After Repellano sends the $10 loan, the Client must fund the designated linked trading account to the minimum set for that FSSO within one hour, which is strictly 60 minutes counted from the moment the loan is sent. The RDS monitors this time. If the account is not funded in time, the Client is issued a reminder and given another 15-minute window to fund the account. If the 15 minutes expire without the account being funded, it is reckoned that the Client has walked away with the $10 loan. The Client is then restricted from the RDS for the next 6 months, and Repellano will instruct the escrow provider (Korapay) to release the $10 security deposit to the Repellano account that sent the loan, as repayment of the loan. By accepting these terms the Client agrees to that instruction. The Client is notified and keeps the $10 loan as a return of the security deposit, so the Client loses none of his own money. The Client's linked CEO and Executive Director may waive this rule for good reason, such as a glitch, network downtime or another reasonable explanation: the CEO gives first approval and the Executive Director gives final approval. Once waived, the Client may start again immediately.
 
-4.3 Where an FSSO's age limit is above 20, the Client provides evidence of age: a birth certificate, or a sworn affidavit made at least six months before the FSSO is accessed. For FSSO26, the pension certificate counts as evidence of age.
+10. Limitation of Liability and Loss Absorption.
 
-4.4 The Client's Telegram account, and the Client's guarantor's Telegram account, have each been in existence for at least six months (180 days).
+The Client agrees that any trading losses incurred through the use of Repellano's software and loans/gifts are by default fully absorbed by the Company. As the trading capital is provided by the Company, the Client bears no personal financial liability for trading losses. This does not cover the consequences of the Client's own breach and the penalties in clause 19.
 
-4.5 FSSO25 (Our New Baby Fund) is available only to women aged 23 and above, and is limited to two births with at least two years between them.
+11. Prompt Remittance of Profit Sharing.
 
-4.6 Nothing in this T&C creates a partnership, agency, employment or fiduciary relationship between the Client and the Company, and the Client has no authority to bind the Company.
+The Client agrees to promptly remit Repellano's profit share within 1 hour of request by Repellano at the conclusion of each trading cycle. Payments shall be made via fiat transfer only. If the Client does not remit on time, the Client is given a first warning of an infraction and an additional 30 minutes to remit. If the Client still fails, the Client is given a second and final warning and an additional 15 minutes, failing which a Paid Client risks a lifetime ban from the RDS, a VIP is stripped to Paid Client, and a Resident or Citizen is restricted and fined within the range in clause 19. The Client's linked CEO and Executive Director may waive this rule for good reason, such as a glitch, network downtime or another reasonable explanation: the CEO gives first approval and the Executive Director gives final approval. Once waived, the Client has another 1 hour to make the outstanding payment immediately, failing which the consequence in this clause becomes permanent for a Paid Client, and applies in full to a VIP, Resident or Citizen.
 
-5. RISK DISCLOSURE AND ACKNOWLEDGMENT
+12. Fees.
 
-5.1 The Client acknowledges having carried out a comprehensive risk assessment of foreign exchange ("Forex") trading, and understands and accepts that Forex trading involves significant risk and that past performance is not indicative of future results.
+There is no registration fee. Each FSSO carries an Admin Fee and, where it can be renewed, a Renewal Fee, as shown in the schedule for that FSSO. These fees are non-refundable. They are built into the FSSO's Final Equity Target and are paid in arrears from payouts at settlement, so nothing is paid upfront. Naira fees are converted to dollars at Korapay's rate at settlement. FSSO33 and FSSO34 have no equity target, so the Client pays their Admin Fee manually when the RDS asks for it. The RDS never deducts any fee automatically from the Client's lifetime loan/gift (clause 20).
 
-5.2 The Client further acknowledges that the Company absorbs trading losses on its own capital as a contractual undertaking (clause 44), and that this undertaking is not a representation that any trade will succeed.
+13. Capital Rules.
 
-6. NO GUARANTEE OF PROFIT AND NO INVESTMENT ADVICE
+After FSSO1, the capital for a new FSSO is limited to 50% of what is left of the Client's lifetime loan/gift, and the Client must fund the minimum balance set for that FSSO. When more than one FSSO is active, the limit applies to the remaining balance each time. For example, with a lifetime loan/gift (Repellano's money) of $500, the first FSSO may use up to $250, the second up to 50% of the remaining $250 ($125), and the third up to 50% of the remaining $125 ($62.50). The same rule applies to VIPs, Residents and Citizens. If the first trade cycle of an FSSO other than FSSO1 is a LOSS, the Client may run a second cycle, which may use up to a further 50% of the lifetime loan/gift (Repellano's money), or stop. Funding the Client puts into a recovery cycle is built into the new target and repaid to the Client first, before any other payout. No more than 3 trade cycles are offered.
 
-6.1 The equity targets, minimum balances, profit figures and member shares in the Schedule, in the Mutual Service Level Agreements and in the RDS screens are objectives set by the Company. They are not guarantees, promises or projections of profit, of any particular outcome, or of any timeline.
+14. FSSO Sequence and Limits.
 
-6.2 No Executive is authorised to promise the Client a profit, a return or a timeline, and the Client should not rely on any such statement.
+FSSO1, FSSO2 and FSSO6 are compulsory for every paid Client. Every Client begins with FSSO1 and then FSSO2, one after the other and never together, and none skips either. FSSO1 is for life and is taken only once. FSSO2 lasts 2 years and must be renewed after its duration and the compulsory 14-day pause. FSSO2 and FSSO6 may be taken one after the other or together, where the Client's lifetime loan/gift is enough to cover both and all other rules are observed. FSSO6 must also be renewed every year, after its duration and the compulsory 14-day pause. After FSSO2, the Client may take the other FSSOs within the limit of the Client's tier (clause 18) and the Capital Rules (clause 13). The Client may never take two of the same FSSO at once, and each active FSSO needs its own linked trading account. Trading on the linked account starts only when its balance is at or above the Master minimum set for that FSSO. The linked account for FSSO1 must be a Cent account, with its balance in cents, and the linked account for every other FSSO must be a USD account.
 
-6.3 The Company does not provide investment, financial, tax or legal advice. Nothing in the RDS, in this T&C or in any communication from the Company or
-an Executive constitutes advice to trade, to invest or to refrain from doing either.
+15. Funding Window, Start Dates and Durations.
 
-7. COMMENCEMENT OF ENGAGEMENT
+A new FSSO is funded on any day in the last 7 days of a month, and trading starts on the first working day of the next month. After a LOSS in an active FSSO, funding for the new cycle opens at once and trading starts on the first trading day of the following week. Each FSSO has a fixed duration that starts only after its Final Equity Target is reached and every payout is made. It never extends. After it ends there is a compulsory 2-week pause before it can be renewed. FSSOs with a lifetime duration can be activated only once.
 
-7.1 The Client acknowledges that this engagement represents a new Forex trading journey with the Company, independent of any prior experience or historical trading activity in the Forex market.
+16. Free Access and Profile Deletion.
 
-8. PRECEDENCE OF THE GENERAL RULES
+A Registered Lead has 30 days of free access to FSSO1 to upgrade to Paid Client by paying the $10 Security Deposit. Otherwise the profile is permanently deleted and the Client must start again. A Client who stops responding is kept as a dormant client: nothing changes, and the deposit stays in escrow until the Client returns.
 
-8.1 The General Rules take precedence over every provision of this T&C. Any contradiction shall be reconciled so as to agree with the relevant applicable parts of the General Rules.
+17. Eligibility.
 
-8.2 Where this T&C is silent on a matter, the General Rules govern that matter, and the Client is bound by them.
+The Client confirms being at least 20 years old and having had a Telegram account for at least 180 days. Each FSSO may set a higher age limit, from 20 to 35 years, shown in its schedule. That limit overrides the baseline of 20, and the Client must be pre-qualified for it before running that FSSO. Where an FSSO's age limit is above 20, the Client must give evidence of age: a birth certificate, or a sworn affidavit made at least 6 months before the Client accesses the FSSO. For FSSOs in the Intensive Medicare category, the age limit may be waived for good reason through the process in clause 34, but never below 20 years. Some FSSOs also require an official document or strong proof, named in their schedule, which the Client must provide. Documents the Client uploads are checked by automated fraud-detection tools for tampering, alterations and AI-generated edits. For FSSO26, the pension certificate counts as evidence of age. FSSO25 (Our New Baby Fund) is only for women aged 23 and above, is limited to 2 births, and needs at least 2 years between the births. The Client agrees not to attempt to deceive the RDS, which can detect fraudulent intent, and agrees to the identity and guarantor checks that follow acceptance of these terms.
 
+18. Membership Tiers, Application Fees and Guarantees.
 
-PART B - MONEY, CAPITAL AND FEES
+A Paid Client may take up to 4 FSSOs at once, not counting FSSO1, within the Capital Rules (clause 13), and give up to 4 guarantees. A VIP (application fee ₦250,000) may take 5 and give 6. A Resident (₦1,000,000) may take 6 and give 8. A Citizen (₦3,000,000) may take 7 and give 10. Application fees are paid once and are non-refundable. No one may apply for an upgrade to VIP, Resident or Citizen status until the Client's total lifetime loan/gift has reached at least 200% of the application fee for that status, with the Naira fee converted to dollars at Korapay's rate. An FSSO holds one of these places from the moment trading starts until its duration and the compulsory 14-day pause have ended, and a new FSSO can be chosen only when a place is free. A guarantor's own limit applies to every guarantee.
 
-9. NON-CUSTODIAL POLICY
+19. Penalties and Enforcement.
 
-9.1 The Company does not collect trading capital in advance from Clients and does not trade with the Client's personal funds. Every resource committed to trading belongs to the Company.
+A Paid Client who commits an infraction, breaches these terms, or suffers collateral reputational damage from a guarantee's infraction may be banished. A VIP cannot be banished but may be stripped of VIP status and returned to Paid Client without refund of the application fee. A Resident or Citizen cannot be banished or stripped but may be restricted or fined: ₦2,000,000 to ₦3,000,000 for a Resident and ₦3,500,000 to ₦5,000,000 for a Citizen, depending on the infraction. A fined Client's RDS activities and privileges stay frozen until Korapay confirms payment. The Client agrees to these penalties before paying anything.
 
-9.2 The only money the Client places before starting is the Security Deposit, which is held in Escrow by a third-party processor and not by the Company
-(clause 17). Fees under clause 18 are paid later, in arrears, out of payouts.
+20. Special Class FSSOs and Ending Lifetime Access.
 
-9.3 The Client never funds any Company account and never deposits the Client's own money into a Linked Account.
+FSSO33, FSSO34 and FSSO35 are a special class that overrides lifetime access to the RDS. A qualifying Client, one whose lifetime loan/gift is at least 200% of that FSSO's Admin Fee, may take only one of the three and never more than one. A Client who takes one resigns from the RDS after delivery. FSSO33 and FSSO34 have no equity target. Each delivers a unique profitable trading system that the Client depends on for as long as the Client wishes and runs as the Client likes, without depending on the RDS. After the Client chooses one of them, the RDS asks the Client to pay the Admin Fee shown in the schedule manually. The RDS never deducts any fee automatically from the Client's lifetime loan/gift. Once the RDS confirms receipt of the fee, the FSSO is activated and a task is sent at once to the team that handles special requests, which delivers within 7 days. Before starting, the Client is warned and must confirm by typing agreement.
 
-10. SEED CAPITAL AND FUNDING RESTRICTIONS
+21. Account Security.
 
-10.1 The Client agrees never to use personal funds for trading with the Company's digital Forex trading software. All trading activities shall be
-founded upon the Seed Capital and the Gifted Loan provided by the Company.
+The Client assumes full responsibility for the confidentiality of their login credentials. Sharing passwords or account access with third parties is strictly prohibited.
 
-10.2 FSSO1 is the Starter Loan. Every new Registered Lead receives a US$10 trading cash loan. If the first trade is a LOSS, the loan is given again for
-the next cycle. This repeats until a trade is a WIN, which permanently ends the loan privilege. No other FSSO offers this loan.
+22. Access Clarification.
 
-10.3 The Client receives this foundation once in the Client's lifetime.
+The Client acknowledges that providing trading account passwords to Repellano for synchronization purposes NEVER gives the Company access to the client's underlying funds but only to the trading interface managed by the trading software.
 
-11. THE GIFTED LOAN: OWNERSHIP AND NO REPAYMENT
+23. Personal Character Attestation.
 
-11.1 The Gifted Loan is always the Company's money placed in the Client's hands, even if the Client spends it or walks away with it.
+The Client attests that he/she is and will continue to be of good character and law-abiding in his/her country of residence, is not involved in drugs, drunkenness, violence or prostitution, and will not attempt to deceive the RDS. If later confirmed otherwise, a Paid Client is banned for life from the FSSO Community and from further relationship with Repellano, and a VIP, Resident or Citizen faces the consequences in clause 19.
 
-11.2 The Client never repays the Gifted Loan, and the Company will never ask for it back. No interest is charged on it.
+24. Guarantors and Collateral.
 
-11.3 The Client spends the Gifted Loan on the specific purpose of the Client's chosen FSSO, or uses it to fund a Linked Account for an FSSO of the Client's choice, and is advised to spend wisely.
+The Client's guarantor must be at least 25 years old, must have been on Telegram for at least 180 days, and must be either an RDS member, or a non-member who is the Client's husband or wife, father or mother, uncle, cousin or nephew. A guarantor who is not an RDS member may give only 1 guarantee. The guarantor's NIN and official age are verified when the Client applies, so no formal document of age is required. If the age the guarantor claimed differs from the verified age, that is deceit and leads to a one-year collateral ban of both the guarantor and the Client. Each returns after one year to continue from where they were banned, after regularising the breach. The guarantor attests to the Client's character and accepts a collateral consequence if the Client is found dishonest or breaches these terms. The consequence for the guarantor follows the guarantor's tier (clause 19). The guarantor must respond to the attestation request within 24 hours, otherwise the Client is disqualified.
 
-11.4 If the Client walks away with the Gifted Loan, the Company assumes that the Client is not interested in advancing in the RDS. If the Client returns
-later, the Client is reminded of the total lifetime Gifted Loan held, receives no new loan, and funds the Linked Account from that Gifted Loan.
+25. Data Processing, Verification and Consent.
 
-12. CLASSIFICATION OF PROFITS AS LOANS OR GIFTS
+By accepting these Terms, the Client gives explicit and informed consent to Repellano Nigeria Limited and its authorized service providers (including Korapay and the national identity database) processing the Client's name, email, date of birth, NIN, profile photo and Telegram details to verify identity, age and eligibility, and to retain records of these checks. Data is kept only as long as necessary (and for any period required by law), and the Client may withdraw consent at any time. Full details of the processing, retention periods and the Client's rights under the Nigeria Data Protection Act 2023 are set out in our Privacy Policy, which you can open from the link shown with these Terms.
 
-12.1 Any profit generated from the first trading cycle, and from any subsequent cycle, is classified as a Gifted Loan from the Company to the Client.
+26. Waiver of Requirements.
 
-12.2 All subsequent profits generated while following the Company's growth plan are likewise classified as Gifted Loans.
+Repellano may waive a requirement only where these terms give that requirement a waiver privilege, and only through the process in clause 34. A waiver in one case does not apply to any other case.
 
-12.3 The Client's share, or part of it, may be used by the Client to maintain and expand the business relationship with the Company.
+27. Modification Rights.
 
-13. PROFIT SHARING
+Repellano reserves the right to alter these Terms and Conditions to keep them aligned with the Company's evolving business model. Repellano will tell the Client about a change in the chat. A change takes effect on the date stated, and where it affects the Client's money or rights, the Client must accept it to continue.
 
-13.1 Each FSSO's profit is shared between the Company and the Client in the proportions set out in the Schedule.
+28. FSSO Community Membership.
 
-13.2 At FSSO1, the target equity balance is US$375, the Company's target share is US$150 and the Client's target share is US$150, in each case as an
-objective and not a guarantee (clause 6).
+The client agrees to be an active member of the FSSO Community on Telegram, the RDS Bubbling Community. An active member is one who has joined the community and checks it at least once every 7 days, by tapping the weekly check-in button. A week runs from Sunday 12:01 am to Saturday 11:59 pm. A Client who misses a week is sent a reminder for each week missed. There is no penalty for a missed week.
 
-13.3 The Client's share is classified as a Gifted Loan and may be used to maintain and expand the relationship with the Company.
+29. Confidentiality.
 
-14. CAPITAL CEILING
+The Client agrees not to disclose any proprietary strategies or bot mechanics to third parties.
 
-14.1 After FSSO1, a new FSSO may use up to 50% of what is left of the Client's lifetime Gifted Loan.
+30. Non-Circumvention.
 
-14.2 The 50% is a ceiling, not a target. Each FSSO has a pre-set minimum trading balance, and the RDS insists on that minimum.
+The Client agrees not to attempt to bypass the Repellano ecosystem or engage directly with its partners/service providers to the detriment of Repellano Nigeria Limited.
 
-14.3 Linked Accounts are funded from the Gifted Loan only, never from the Client's own money.
+31. Limitation of Liability.
 
-15. LOSS RECOVERY CYCLES
+Repellano Nigeria Limited shall not be held liable for any indirect or consequential losses arising from the use of the Repellano Digital Sanctuary or external market fluctuations.
 
-15.1 This clause applies to every FSSO except FSSO1.
+32. Dispute Resolution.
 
-15.2 If trade cycle 1 is a LOSS, trade cycle 2 opens, and the Client may run it or stop.
+32.1 Governing Law.
 
-15.3 Cycle 2 may use up to a further 50% of the lifetime Gifted Loan, but the RDS asks only for the FSSO's minimum.
+This agreement and any dispute or claim arising out of or in connection with it (including non-contractual disputes) shall be governed by and construed in accordance with the laws of the Federal Republic of Nigeria.
 
-15.4 Cycle 2 sets a new equity target that includes recovery of the first loss, while the Company's profit-sharing limits remain unchanged.
+32.2 Amicable Settlement.
 
-15.5 The funding the Client puts into cycle 2 is built into the new target and is repaid to the Client first, before any other payout.
+The parties shall first attempt in good faith to resolve any dispute arising out of or in connection with this agreement through negotiation within thirty (30) days of written notice of the dispute. If unresolved within that period, the dispute shall be referred to arbitration under clause 32.3.
 
-15.6 The RDS offers at most three trade cycles.
+32.3 Arbitration.
 
-16. NET BALANCE AND SETTLEMENT
+(a) Reference. Any dispute, controversy or claim arising out of or relating to this agreement, or the breach, termination or validity thereof, shall be finally settled by binding arbitration.
 
-16.1 Each equity target is built so that the Client's Linked Account minimum returns to the Client and the applicable fees can be paid in arrears.
+(b) Rules. The arbitration shall be administered by the Lagos Chamber of Commerce International Arbitration Centre (LACIAC) and conducted in accordance with its arbitration rules and the Arbitration and Mediation Act 2023.
 
-16.2 What is left after both shares, the returned minimum and the fees is the Net Balance, and it goes to the Client.
+(c) Seat / Place. The seat of the arbitration shall be Lagos, Nigeria. The tribunal may hold hearings, meetings or conduct deliberations at any other location it considers appropriate, without changing the seat.
 
-16.3 The system counts every trade won, keeps the lifetime total of the Gifted Loan, and on each new launch shows the Client that total together
-with a reminder that the Client cannot deploy more than the capital ceiling.
+(d) Number of Arbitrators. The tribunal shall consist of one (1) sole arbitrator where the amount in dispute is ₦50m or less, or three (3) arbitrators where the amount in dispute exceeds ₦50m or where the parties otherwise agree, one appointed by each party and the third (who shall chair) appointed by the two party-appointed arbitrators.
 
-17. SECURITY DEPOSIT AND ESCROW
+(e) Appointment. A sole arbitrator is appointed by agreement of the parties within thirty (30) days of a request. If the parties fail to agree, if a party fails to appoint an arbitrator within thirty (30) days of a request, or if the two party-appointed arbitrators fail to agree on the chair within thirty (30) days, the appointment shall be made by LACIAC.
 
-17.1 The Security Deposit is US$10, is paid once, and paying it turns a Registered Lead into a Paid member. It is security for the Company's US$10
-starter loan and is not a fee.
+(f) Language. The language of the arbitration shall be English.
 
-17.2 The Company never collects the Security Deposit. It is held in a secure digital escrow account managed by a designated third-party processor (for
-example, Korapay) and is not touched, even through repeated LOSS cycles.
+(g) Award. The arbitral award shall be final and binding on the parties, and may be enforced in any court of competent jurisdiction.
 
-17.3 After each LOSS, the Company sends the Client another US$10 trading fund until a WIN.
+(h) Costs. The costs of the arbitration shall be borne as determined by the tribunal.
 
-17.4 The Security Deposit is returned to the Client on the first WIN, or at any time if the Client chooses to stop after a LOSS.
+(i) Interim Relief. Nothing in this clause prevents either party from seeking interim or conservatory measures from a competent court or from the tribunal.
 
-17.5 The Security Deposit is kept only if the Client walks away with the US$10 loan (clause 26). In that case the deposit is applied in repayment of
-the loan, and the Client keeps the US$10 loan in place of the deposit.
+33. Confirmation When Launching an FSSO.
 
-17.6 A Client who goes silent remains a dormant customer, and the Security Deposit stays in Escrow until the Client returns.
+When the Client launches a new FSSO, the RDS tells the Client the expected equity target and the Client's share and Repellano's share. The Client is then asked to agree that the lifetime total of loan/gift (Repellano's money) from past FSSOs, from which the Client will supply the minimum balance, is Repellano's money in the Client's hands, and that any loss that may crystallise is Repellano's loss and not the Client's. If the Client answers Yes, the Client may proceed. If the Client does not, the Client is told that they cannot continue and may take 24 hours to think about it and come back. If the Client answers Yes on return, the Client may proceed. If not, the Client is disqualified for 6 months, after which the same steps apply again.
 
-17.7 The escrow provider's charges are borne by the Company, and are not deducted from the Security Deposit.
+34. Disqualification Notices and Waivers.
 
-17.8 The Client is told about the condition in clause 26 before placing the Security Deposit.
+When the RDS disqualifies the Client under a rule, it tells the Client the reason and says either that there is no waiver privilege for it, or that there is a waiver privilege for it, in which case the Client may apply for a waiver and must state the reason. A waiver request goes first to the Client's line CEO, who receives the pending requests every day from 6am and approves or declines. If the CEO approves, the request goes to the Client's line Executive Director, who receives the approved requests together in a schedule at 7am and gives the final approval or decline. The Client is promptly notified when either level declines or when the final level approves.
 
-18. ADMIN AND RENEWAL FEES
+35. Bank Accounts.
 
-18.1 Every FSSO has an Admin Fee, and renewable FSSOs also have a Renewal Fee, as set out in the Schedule. There is no registration fee.
+Every paid Client must register one bank account and use only that account for every deposit and withdrawal within the RDS, except for FSSO2. The name on the bank account must match the name registered on the RDS. This rule applies for as long as the Client remains in the RDS. If the registered bank account is closed, the Client is exited from the RDS. The Client should therefore avoid any action that could lead to the closure of the registered bank account. For FSSO2 only, the RDS assigns each Client a second account: a virtual account provided through Korapay with one of its partner banks (United Bank for Africa, Wema Bank, Fidelity Bank, Globus Bank or First City Monument Bank), chosen on a round robin basis at onboarding. The Client is told the bank and must keep it. The FSSO2 account is used only for FSSO2 and only as the FSSO2 rules allow. When the FSSO2 target is reached and all settlements are complete, the Client is given the account number and transfers the designated amount, which is the Client's profit share in Naira, into it. Korapay acts solely as a payment service provider and holds no beneficial interest in the funds. The funds are held in a designated custodial account with a licensed bank, which is the custodian. Repellano operates the fund and instructs all movements, but does not hold the Client's money at any time. Every 6 months for 2 years, 25% of the amount lodged, plus any accrued interest, is paid to the Client.
 
-18.2 The Admin Fee is built into the FSSO's Final Equity Target and the Renewal Fee into the renewed FSSO's target, so both are paid out of the
-payouts at settlement.
+36. Electronic Records and Severability.
 
-18.3 Naira fees are converted to dollars at the escrow provider's rate at the time of settlement.
+The Client agrees that records kept by the RDS, including the record of what was shown, when, and the Client's electronic signature, are valid evidence of what the Client agreed to and did. If any part of these terms is found unenforceable, the rest continues to apply.
 
-18.4 Fees are non-refundable.
+37. Digital Signature and Identification.
 
-18.5 The RDS never deducts any fee automatically from the Client's lifetime Gifted Loan. Every payment to the Company is asked for and made manually by
-the Client, and the RDS confirms receipt before it activates anything.
-
-19. PROFIT-SHARE REMITTANCE AND LATE PAYMENT
-
-19.1 The Client remits the Company's share of the trading profit within one (1) hour of a request by the Company at the conclusion of each trading
-cycle. Payment shall be made by fiat transfer as directed by the Company.
-
-19.2 If the Client does not pay within that hour, the Client receives a first warning of an infraction and an additional thirty (30) minutes.
-
-19.3 If the Client still does not pay, the Client receives a second and final warning and an additional fifteen (15) minutes.
-
-19.4 If the Client still does not pay, a Paid member risks a lifetime ban, a VIP is stripped to Paid, and a Resident or Citizen is restricted and fined
-(clause 30).
-
-19.5 The Client's line CEO and ED may waive this consequence for good reason under clause 31. After a waiver, the Client has one further hour to pay,
-failing which the consequence becomes permanent.
-
-20. UPGRADES AND THE LIFETIME LOAN/GIFT LEDGER
-
-20.1 The Client may apply for VIP, Resident or Citizen status only once the Client's lifetime Gifted Loan has reached at least 200% of that status's
-application fee, with the fee converted at the escrow provider's rate.
-
-20.2 The Client's lifetime Gifted Loan at any point is the total of everything gifted to the Client up to that moment, taken from a ledger that
-records every gift credited, every amount deployed as an FSSO's minimum balance and every minimum returned.
-
-20.3 The lifetime total only grows, and what is left to deploy is that total less what is currently deployed.
-
-21. THE SPECIAL CLASS (FSSO33, FSSO34 AND FSSO35)
-
-21.1 A qualifying Client, being one whose lifetime Gifted Loan is at least 200% of that FSSO's Admin Fee, may take only one of FSSO33, FSSO34 and
-FSSO35.
-
-21.2 FSSO33 and FSSO34 have no equity target. After the Client chooses one, the RDS asks the Client to pay the Admin Fee manually. Once the RDS confirms
-receipt, the FSSO is activated and a ticket goes at once to the special-requests team, which delivers within seven (7) days.
-
-21.3 The Client resigns from the RDS after delivery. The Client is warned, and must confirm by typing agreement, before starting.
-
-22. LAUNCH CONFIRMATION AND REFLECTION
-
-22.1 On launching an FSSO, the Client is shown the expected equity target and the Client's and the Company's shares, and is asked to agree that the
-lifetime total of the Gifted Loan, from which the Client will supply the minimum balance, is the Company's money in the Client's hands, and that any
-loss that crystallises is the Company's loss and not the Client's
+The Client agrees that his registered email address be reckoned as his Digital Signature and that filling out the email in the designated field below in CAPITAL LETTERS constitutes full legal acceptance of these terms and conditions for the duration of the business relationship. The email used must be the same email the Client gives during the checks that follow.

@@ -7,6 +7,7 @@ from pathlib import Path
 from aiohttp import web
 
 import denylist
+import security
 import tgauth
 
 log = logging.getLogger("repellano.denylist.web")
@@ -37,15 +38,27 @@ async def page(request: web.Request) -> web.Response:
 
 
 async def _run(request: web.Request, call):
-    user = tgauth.validate_init_data(request.headers.get("X-Telegram-Init-Data", ""), os.getenv("BOT_TOKEN", "").strip())
+    user, why = security.authenticate(request)
     if not user:
-        return _json({"error": "unauthorized"}, 401)
+        return _json({"error": why}, 401)
     try:
         status, data = await call(user["id"])
     except Exception:
         log.exception("denylist api failed")
         return _json({"error": "busy"}, 503)
     return _json(data, status)
+
+
+async def api_banks(request: web.Request) -> web.Response:
+    return await _run(request, denylist.api_banks)
+
+
+async def api_review(request: web.Request) -> web.Response:
+    try:
+        body = await request.json()
+    except Exception:
+        return _json({"error": "bad request"}, 400)
+    return await _run(request, lambda uid: denylist.api_review(uid, body))
 
 
 async def api_list(request: web.Request) -> web.Response:

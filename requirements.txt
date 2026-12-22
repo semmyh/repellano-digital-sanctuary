@@ -1,7 +1,7 @@
-aiogram==3.13.1
-aiohttp==3.10.5
-aiogram
-aiohttp
-asyncpg
-cryptography
-tzdata
+# The RDS needs exactly these four packages (plus tzdata for Lagos time). The ranges stop a surprise new MAJOR version from reaching the live service.
+# After a good deploy, send /readiness: it prints the exact installed versions. Replace each range below with == and that exact version to pin fully.
+aiogram>=3.7,<4
+aiohttp>=3.9,<4
+asyncpg>=0.29,<1
+cryptography>=42,<51
+tzdata>=2024.1

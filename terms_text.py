@@ -53,7 +53,7 @@ def _merge_headings(paras: list) -> list:
     """A paragraph that is only a capitals heading (PREAMBLE, PURPOSE, PART B - ...) belongs with the paragraph after it."""
     for i in range(len(paras) - 1):
         g = paras[i]
-        if len(g) == 1 and g[0] == g[0].upper() and any(ch.isalpha() for ch in g[0]):
+        if len(g) == 1 and ((g[0] == g[0].upper() and any(ch.isalpha() for ch in g[0])) or re.fullmatch(r"(preamble|purpose)\.?", g[0], re.I)):
             paras[i + 1] = g + paras[i + 1]
             paras[i] = []
     return [g for g in paras if g]

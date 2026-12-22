@@ -27,7 +27,8 @@ async def run_scan(bot, now: datetime, executive_of=None) -> list[dict]:
     for tid, kind, at in await db.timed_events(tuple(fraud.SIGNALS), since):
         members.setdefault(tid, []).append({"kind": kind, "at": at})
     previous = await db.fraud_levels()
-    reports = fraud.scan(members, previous, now)
+    import express
+    reports = fraud.scan(members, previous, now, await express.express_ids())
     for tid in set(members) | set(previous):                       # remember every change, including a member who has cleared
         level = fraud.assess(members.get(tid, []), now)["level"]
         if level != previous.get(tid, "clear"):

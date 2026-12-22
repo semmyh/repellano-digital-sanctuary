@@ -1,0 +1,152 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#05201b">
+<script>
+(function () {
+  function post(type, data) {
+    try {
+      if (window.TelegramWebviewProxy && window.TelegramWebviewProxy.postEvent) { window.TelegramWebviewProxy.postEvent(type, JSON.stringify(data || {})); }
+      else if (window.external && "notify" in window.external) { window.external.notify(JSON.stringify({ eventType: type, eventData: data || {} })); }
+      else if (window.parent && window.parent !== window) { window.parent.postMessage(JSON.stringify({ eventType: type, eventData: data || {} }), "*"); }
+    } catch (e) {}
+  }
+  post("web_app_ready"); post("web_app_expand");
+})();
+</script>
+<title>Express Admission</title>
+<script async src="https://telegram.org/js/telegram-web-app.js"></script>
+<style>
+  :root { --night: #05201b; --moss: #0b3a2f; --moss-line: #1b5b4a; --ivory: #f3eee1; --sage: #a9c2b6; --amber: #f5b94a; --red: #ff9d8a;
+    --serif: "Fraunces", Georgia, serif; --sans: "Figtree", system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif;
+    --safe-top: max(env(safe-area-inset-top, 0px), var(--tg-content-safe-area-inset-top, 0px)); --safe-bottom: max(env(safe-area-inset-bottom, 0px), var(--tg-safe-area-inset-bottom, 0px)); }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; min-height: 100%; background: var(--night); color: var(--ivory); }
+  body { font: 400 16px/1.55 var(--sans); background: radial-gradient(120% 60% at 50% -10%, #0f4a3a 0%, rgba(15,74,58,0) 60%), var(--night); }
+  button, input, textarea { font: inherit; color: inherit; }
+  [hidden] { display: none !important; }
+  main { max-width: 600px; margin: 0 auto; padding: calc(var(--safe-top) + 18px) 20px calc(var(--safe-bottom) + 40px); }
+  h1 { margin: 0 0 6px; font: 650 27px/1.15 var(--serif); }
+  h2 { margin: 28px 0 10px; font: 650 19px/1.25 var(--serif); color: var(--amber); }
+  p { margin: 0 0 12px; } .muted { color: var(--sage); font-size: 14.5px; }
+  label { display: block; margin: 14px 0 5px; font-weight: 600; }
+  input, textarea { width: 100%; padding: 12px 14px; background: var(--moss); border: 1px solid var(--moss-line); border-radius: 12px; }
+  input:focus, textarea:focus { outline: 2px solid var(--amber); outline-offset: 2px; }
+  .row { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+  .btn { width: 100%; margin-top: 18px; padding: 14px; border: 0; border-radius: 13px; background: var(--amber); color: #2b1c00; font-weight: 650; font-size: 16.5px; cursor: pointer; }
+  .btn.small { width: auto; margin: 10px 0 0; padding: 9px 16px; font-size: 14.5px; background: none; border: 1px solid var(--red); color: var(--red); }
+  .btn:disabled { opacity: .5; }
+  .msg { min-height: 22px; margin-top: 10px; font-size: 15px; } .msg.err { color: var(--red); } .msg.ok { color: #9fe0b5; }
+  .card { margin: 0 0 10px; padding: 13px 15px; background: var(--moss); border: 1px solid var(--moss-line); border-radius: 14px; }
+  .card.off { opacity: .6; } .card b { font-weight: 600; } .card small { display: block; color: var(--sage); }
+  .badge { float: right; font-size: 12.5px; padding: 2px 9px; border-radius: 99px; border: 1px solid var(--amber); color: var(--amber); }
+  .badge.off { border-color: var(--sage); color: var(--sage); }
+  .modal { position: fixed; inset: 0; display: grid; place-items: center; padding: 20px; background: rgba(2,12,10,.8); z-index: 20; }
+  .modal > div { width: 100%; max-width: 440px; padding: 20px; background: #082d25; border: 1px solid var(--amber); border-radius: 16px; }
+  .modal .two { display: flex; gap: 10px; } .modal .two .btn { margin-top: 14px; }
+  .btn.ghost { background: none; color: var(--ivory); border: 1px solid var(--moss-line); }
+  select { width: 100%; padding: 12px 14px; background: var(--moss); border: 1px solid var(--moss-line); border-radius: 12px; }
+  .btn.ghost { background: none; color: var(--ivory); border: 1px solid var(--moss-line); }
+  .box { padding: 14px 16px; background: var(--moss); border: 1px solid var(--moss-line); border-radius: 14px; margin: 14px 0; word-break: break-all; }
+  .steps { display: flex; gap: 6px; margin: 4px 0 16px; } .steps i { flex: 1; height: 5px; border-radius: 3px; background: var(--moss-line); } .steps i.on { background: var(--amber); }
+  .ribbon { position: fixed; left: 0; right: 0; bottom: 0; padding: 12px 18px calc(var(--safe-bottom) + 12px); background: #082d25; border-top: 1px solid var(--amber); z-index: 10; }
+  .ribbon label { display: flex; gap: 10px; align-items: flex-start; margin: 0; font-weight: 500; font-size: 14.5px; }
+  .ribbon input { width: auto; margin-top: 4px; }
+  main { padding-bottom: 130px; }
+  .slots { font-size: 15px; } .slots b { color: var(--amber); }
+  input:disabled, .btn:disabled { opacity: .45; }
+</style>
+</head>
+<body>
+<main id="m"><p class="muted">Loading…</p></main>
+<div class="ribbon" id="rib" hidden><label><input type="checkbox" id="vouch"><span id="rtext"></span></label></div>
+<div class="modal" id="modal" hidden><div id="modalbox"></div></div>
+<script>
+(function () {
+  "use strict";
+  var tg = window.Telegram && window.Telegram.WebApp;
+  try { if (tg) { tg.ready(); tg.expand(); } } catch (e) {}
+  var m = document.getElementById("m"), modal = document.getElementById("modal"), box = document.getElementById("modalbox"), S = null;
+  function getInitData() { var d = tg && tg.initData; if (d) { return d; } try { return new URLSearchParams(location.hash.slice(1)).get("tgWebAppData") || ""; } catch (e) { return ""; } }
+  function api(path, body) {
+    var o = { headers: { "X-Telegram-Init-Data": getInitData() } };
+    if (body) { o.method = "POST"; o.headers["Content-Type"] = "application/json"; o.body = JSON.stringify(body); }
+    return fetch(path, o).then(function (r) { return r.json().catch(function () { return {}; }).then(function (d) { return { status: r.status, data: d }; }); });
+  }
+  function esc(s) { return String(s == null ? "" : s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;"); }
+  function $(id) { return document.getElementById(id); }
+  function close() { modal.hidden = true; }
+  function card(g) {
+    var label = { open: "Waiting", activated: "Admitted", cancelled: "Withdrawn", locked: "Locked" }[g.status] || g.status;
+    var tail = (g.status === "open" || g.status === "locked") ? '<button class="btn small" data-c="' + esc(g.id) + '">Withdraw</button>' : "";
+    return '<div class="card' + (g.status === "activated" ? "" : " off") + '"><span class="badge' + (g.status === "activated" ? "" : " off") + '">' + label + "</span><b>" + esc(g.full_name) + "</b><br>@" + esc(g.username) +
+      "<small>NIN ending " + esc(g.nin_last4) + " · " + esc(String(g.created_at).slice(0, 10)) + (g.status === "open" ? (g.alerted ? " · the person has been alerted" : " · waiting for the person to arrive") : "") + "</small>" + tail + "</div>";
+  }
+  function render(d) {
+    S = d;
+    var none = d.left <= 0 || !d.open;
+    m.innerHTML = "<h1>Express Admission</h1><p class='muted'>Admit a preferred person straight into the RDS. They must already have finished the Anthem and the Introduction to RNL. A confirmed breach of character risks a lifetime ban for them, with no parole and no second opportunity.</p>" +
+      '<div class="card slots">' + esc(d.code) + " · <b>" + d.left + " of " + d.total + "</b> express slots left for " + d.year + (d.open ? "" : " · admission is closed at the moment") + "</div>" +
+      "<h2>Approve a person</h2><p class='muted' id='hint'>Tick the vouching ribbon at the bottom first.</p>" +
+      '<label for="fn">Full name</label><input id="fn" autocomplete="off" disabled>' +
+      '<label for="un">Telegram username</label><input id="un" placeholder="@username" autocapitalize="none" autocomplete="off" spellcheck="false" disabled>' +
+      '<label for="nn">NIN (11 digits)</label><input id="nn" inputmode="numeric" autocomplete="off" placeholder="Kept only as a fingerprint" disabled>' +
+      '<button class="btn" id="go" disabled>Submit approval</button><div class="msg" id="msg" role="alert"></div>' +
+      "<h2>Your approvals (" + d.grants.length + ")</h2>" + (d.grants.map(card).join("") || '<p class="muted">None yet.</p>');
+    $("rib").hidden = false;
+    var vouch = $("vouch"), fields = ["fn", "un", "nn", "go"];
+    function sync() {
+      var on = vouch.checked && !none;
+      fields.forEach(function (id) { $(id).disabled = !on; });
+      $("hint").textContent = none ? (d.open ? "You have no express slots left this year." : "Admission is closed at the moment.") : (vouch.checked ? "Fill in the three details." : "Tick the vouching ribbon at the bottom first.");
+      var name = $("fn").value.trim() || "[the person]"; $("rtext").textContent = d.ribbon.replace("{name}", name);
+    }
+    vouch.onchange = sync; $("fn").oninput = sync; sync();
+    $("go").onclick = submit;
+    Array.prototype.forEach.call(m.querySelectorAll("button[data-c]"), function (b) { b.onclick = function () { withdraw(b.getAttribute("data-c")); }; });
+  }
+  function load() {
+    api("/api/express/state").then(function (r) {
+      if (r.status === 401) { m.innerHTML = (r.data && r.data.error === "expired") ? "<h1>Session expired</h1><p>For your security this page closes after an hour. Please close it and open it again with /express in your chat.</p>" : "<h1>Open this inside Telegram</h1><p>Please open this page with /express in your chat with the Repellano bot.</p>"; return; }
+      if (r.status === 403) { m.innerHTML = "<h1>For the Executives only</h1><p>This page is not available to you.</p>"; return; }
+      render(r.data);
+    }).catch(function () { m.innerHTML = "<h1>Connection problem</h1><p>Please check your connection and try again.</p>"; });
+  }
+  function msg(t, ok) { var e = $("msg"); if (e) { e.className = "msg " + (ok ? "ok" : "err"); e.textContent = t || ""; } }
+  function submit() {
+    var body = { vouch: $("vouch").checked, full_name: $("fn").value, username: $("un").value, nin: $("nn").value }; msg("");
+    $("go").disabled = true;
+    api("/api/express/submit", body).then(function (r) {
+      if (r.status === 202 && r.data.need_code) { return askCode(r.data.message, body); }
+      $("go").disabled = false;
+      if (r.status === 200) { return load(); }
+      msg((r.data && r.data.error) || "Something went wrong.");
+    }).catch(function () { $("go").disabled = false; msg("Connection problem. Please try again."); });
+  }
+  function askCode(text, body) {
+    box.innerHTML = "<h2 style='margin-top:0'>Confirm with your code</h2><p>" + esc(text) + '</p><label for="cd">6-digit code</label><input id="cd" inputmode="numeric" maxlength="6" autocomplete="one-time-code"><div class="msg err" id="cmsg"></div><div class="two"><button class="btn ghost" id="no">Cancel</button><button class="btn" id="yes">Confirm</button></div>';
+    modal.hidden = false; $("go").disabled = false;
+    $("no").onclick = close;
+    $("yes").onclick = function () {
+      $("yes").disabled = true; var b2 = {}; for (var k in body) { b2[k] = body[k]; } b2.code = $("cd").value;
+      api("/api/express/submit", b2).then(function (r) {
+        if (r.status === 200) { close(); return load(); }
+        $("yes").disabled = false; $("cmsg").textContent = (r.data && r.data.error) || "Something went wrong.";
+        if (r.status === 400 && r.data && !r.data.need_code) { setTimeout(function () { close(); }, 1800); }
+      });
+    };
+  }
+  function withdraw(id) {
+    box.innerHTML = "<h2 style='margin-top:0'>Withdraw this approval?</h2><p>The person will not be admitted by it, and the slot comes back to you.</p><div class='two'><button class='btn ghost' id='no'>Keep it</button><button class='btn' id='yes'>Withdraw</button></div>";
+    modal.hidden = false; $("no").onclick = close;
+    $("yes").onclick = function () { $("yes").disabled = true; api("/api/express/cancel", { id: id }).then(function (r) { close(); load(); }); };
+  }
+  var started = false;
+  function go() { if (started) { return; } started = true; load(); }
+  if (getInitData()) { go(); } else { setTimeout(go, 700); }
+})();
+</script>
+</body>
+</html>

@@ -7,6 +7,7 @@ from pathlib import Path
 from aiohttp import web
 
 import profiling
+import security
 import tgauth
 
 log = logging.getLogger("repellano.profiling.web")
@@ -38,9 +39,9 @@ async def page(request: web.Request) -> web.Response:
 
 
 async def _run(request: web.Request, call):
-    user = tgauth.validate_init_data(request.headers.get("X-Telegram-Init-Data", ""), os.getenv("BOT_TOKEN", "").strip())
+    user, why = security.authenticate(request)
     if not user:
-        return _json({"error": "unauthorized"}, 401)
+        return _json({"error": why}, 401)
     try:
         status, data = await call(user)
     except Exception:
@@ -61,6 +62,10 @@ async def api_state(request):
     return await _run(request, profiling.api_state)
 
 
+async def api_banks(request):
+    return await _run(request, profiling.api_banks)
+
+
 def _post(fn):
     async def handler(request: web.Request) -> web.Response:
         body = await _body(request)
@@ -70,6 +75,9 @@ def _post(fn):
     return handler
 
 
+import express
+
+api_express = _post(express.api_activate)
 api_gate1, api_gate2, api_gate3 = _post(profiling.api_gate1), _post(profiling.api_gate2), _post(profiling.api_gate3)
 
 

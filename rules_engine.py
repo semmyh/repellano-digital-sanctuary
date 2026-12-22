@@ -707,9 +707,20 @@ CONSENT_DISQUALIFY_MONTHS = 6
 WAIVER_AVAILABLE = {"age_requirement_intensive_medicare", "fsso1_funding_timeout", "remittance_timeout"}
 
 
-def disqualification_notice(reason: str, rule_key: str | None = None) -> str:
-    """The reason, followed by whether a waiver privilege exists for this rule."""
-    return f"{reason}\n\n{WAIVER_SUFFIX if rule_key in WAIVER_AVAILABLE else NO_WAIVER_SUFFIX}"
+def disqualification_notice(reason: str, rule_key: str | None = None, express: bool = False) -> str:
+    """The reason, followed by whether a waiver privilege exists for this rule. A member admitted by Express Admission never has one."""
+    return f"{reason}\n\n{WAIVER_SUFFIX if (rule_key in WAIVER_AVAILABLE and not express) else NO_WAIVER_SUFFIX}"
+
+
+# --- EXPRESS ADMISSION: a privilege that each Executive may use a limited number of times a year ---
+EXPRESS_SLOTS_PER_YEAR = {"gmd": 5, "ed": 3, "ceo": 2}        # per Executive, per calendar year (Lagos time)
+ONBOARDING_RULE_DEFINED = False                               # [OPEN: the rule for WHEN onboarding is open has not been written down]
+
+
+def onboarding_open(now: datetime) -> bool:
+    """Whether new members may be admitted at this moment. Express Admission follows this rule too.
+    [OPEN: no rule says when onboarding is closed, so it is always open. Put the rule here when it is defined.]"""
+    return True
 
 
 def age_requirement_met(fsso_no: int, age: int, waiver_granted: bool = False) -> tuple[bool, str]:

@@ -33,11 +33,13 @@ log = logging.getLogger("repellano.profiling")
 bot = None
 bot_username = ""
 providers = prov_mod.load()
+denylist.get_bank = lambda: providers.bank            # the denylist form asks the bank provider for an account holder's name
 
 MIN_AGE_MEMBER, MIN_AGE_GUARANTOR, MIN_TELEGRAM_DAYS = rules.MIN_AGE, rules.GUARANTOR_MIN_AGE, rules.GUARANTOR_MIN_TELEGRAM_DAYS
 ATTEST_HOURS = rules.GUARANTOR_RESPONSE_HOURS
 MAX_PHOTO_BYTES = 3_000_000
 REASONS = dict(rules.DISQUALIFICATION_REASONS)
+REASONS[12] = "Photo Match: Your selfie does not match the photo on your NIN record."        # not in the blueprint's list of nine: to be confirmed
 REASONS[10] = "Age: You must be at least 20 years old."                       # not in the blueprint's list of nine: to be confirmed
 REASONS[11] = "Guarantor Response: Your guarantor did not respond within 24 hours."   # not in the blueprint's list of nine: to be confirmed
 RETRY_GUARANTOR = {"g_young_account", "g_under_25", "g_nin", "g_limit", "g_category", "g_declined_link", "mismatch1"}
@@ -167,43 +169,43 @@ async def api_state(user: dict) -> tuple[int, dict]:
     if (g := await _guard(user)):
         return g
     uid = user["id"]
+    import express
+    await express.remember(uid, user.get("username"))
     p = await _load(uid)
     p["opened_at"] = _now().isoformat()                 # opening the wizard cancels the repeat notifications
     await _save(uid, p)
-    return 200, _view(p)
+    view = await express.member_view(user)              # an Executive has approved this person: the express form replaces Gate 1
+    return 200, (dict(_view(p), **view) if view else _view(p))
 
 
 async def api_gate1(user: dict, body: dict) -> tuple[int, dict]:
+    """Gate 1: the denylist and the age of the Telegram account. (The selfie is compared with the photo on the NIN record at Gate 2,
+    because only then is the NIN known.)"""
     if (g := await _guard(user)):
         return g
     uid = user["id"]
     p = await _load(uid)
     if p["status"] != "active" or p["gate"] != 1:
         return 409, _view(p)
-    if not vault.available():
-        return 503, {"pending": "Secure storage is not set up yet. Please try again later."}
     if bot is not None and await denylist.check_member(bot, uid):          # the denylist, before Gate 1
         return await _disqualify(uid, p, 9, "denylist_block")
     try:
-        raw = base64.b64decode(str(body.get("photo") or ""), validate=False)
-        if len(raw) > MAX_PHOTO_BYTES:
-            return 400, {"error": "That photo is too large. Please take it again."}
         days = await providers.account_age.days(uid)
-        if days is None:
-            return 503, {"pending": "The account-age check is not available yet. Please try again later."}
-        if days < MIN_TELEGRAM_DAYS:
-            await _receipt(uid, 1, "", "account_too_new", f"Telegram account age {days} days < {MIN_TELEGRAM_DAYS}")
-            return await _disqualify(uid, p, 1)
-        face = await providers.vision.check_face(raw)
     except prov_mod.NotConnected as e:
         return _pending(e)
-    if not face["valid"]:
-        await _receipt(uid, 1, "", "no_valid_face", "a clear human face is required")
-        return await _disqualify(uid, p, 2)
-    p.update(gate=2, photo_vault=vault.seal(face["token"]))
-    await _receipt(uid, 1, face["token"][:8], "passed", "account age and face photo")
+    if days is None:
+        return 503, {"pending": "The account-age check is not available yet. Please try again later."}
+    if days < MIN_TELEGRAM_DAYS:
+        await _receipt(uid, 1, "", "account_too_new", f"Telegram account age {days} days < {MIN_TELEGRAM_DAYS}")
+        return await _disqualify(uid, p, 1)
+    p.update(gate=2)
+    await _receipt(uid, 1, "", "passed", "Telegram account age")
     await _save(uid, p)
     return 200, _view(p)
+
+
+FACE_TRIES = 3                                                                # selfie attempts before the photo rule disqualifies
+FACE_MIN_CONFIDENCE = int(os.getenv("FACE_MIN_CONFIDENCE", "0") or 0)        # 0 means: trust Korapay's own match result
 
 
 def _parse_dob(text) -> date | None:
@@ -211,6 +213,19 @@ def _parse_dob(text) -> date | None:
         return date.fromisoformat(str(text).strip())
     except ValueError:
         return None
+
+
+async def _face_failed(uid: int, p: dict, why: str) -> tuple[int, dict]:
+    """A selfie that is unreadable or does not match: two retakes, then the photo rule disqualifies."""
+    p["face_tries"] = p.get("face_tries", 0) + 1
+    if why == "mismatch":
+        await db.log_event(uid, "face_mismatch", str(p["face_tries"]))
+    if p["face_tries"] >= FACE_TRIES:
+        return await _disqualify(uid, p, 12 if why == "mismatch" else 2)
+    await _save(uid, p)
+    left = FACE_TRIES - p["face_tries"]
+    msg = ("We could not read your selfie. " if why == "unreadable" else "Your selfie did not match the photo on your NIN record. ")
+    return 400, {"error": msg + f"Please retake it in good light, facing the camera, with no hat or glasses. You have {left} more {'try' if left == 1 else 'tries'}."}
 
 
 async def api_gate2(user: dict, body: dict) -> tuple[int, dict]:
@@ -225,6 +240,19 @@ async def api_gate2(user: dict, body: dict) -> tuple[int, dict]:
     nin = "".join(c for c in str(body.get("nin") or "") if c.isdigit())
     dob = _parse_dob(body.get("dob"))
     choice = str(body.get("executive") or "NONE").strip().upper()
+    phone = denylist.norm_phone(body.get("phone"))
+    bank_code = "".join(c for c in str(body.get("bank_code") or "") if c.isalnum())
+    account = "".join(c for c in str(body.get("account_number") or "") if c.isdigit())
+    if not body.get("consent"):
+        return 400, {"error": "Please tick the box to agree that we may check your NIN and compare your selfie with the photo on your NIN record."}
+    try:
+        selfie = base64.b64decode(str(body.get("photo") or ""), validate=False)
+    except Exception:
+        selfie = b""
+    if len(selfie) < 10:
+        return 400, {"error": "Please take a selfie first."}
+    if len(selfie) > MAX_PHOTO_BYTES:
+        return 400, {"error": "That photo is too large. Please take it again."}
     if len(name.split()) < 2:
         return 400, {"error": "Please give your full name (first name and surname)."}
     if dob is None:
@@ -233,6 +261,10 @@ async def api_gate2(user: dict, body: dict) -> tuple[int, dict]:
         return 400, {"error": "A NIN has 11 digits."}
     if choice != "NONE" and choice not in rules.REFERRING_EXECS:
         return 400, {"error": "Please choose a referring executive from the list."}
+    if not phone:
+        return 400, {"error": "Please give a valid phone number, such as 0803 123 4567."}
+    if not bank_code or len(account) != 10:
+        return 400, {"error": "Please choose your bank and give your 10-digit account number."}
     signed = await db.terms_acceptance(uid, terms_text.load()["sha"]) if db.enabled() else None
     if signed and email != str(signed["email"]).strip().upper():
         return 400, {"error": "Your email must be the email you used to sign the Terms and Conditions."}
@@ -241,17 +273,33 @@ async def api_gate2(user: dict, body: dict) -> tuple[int, dict]:
     if rules.age_on(dob, date.today()) < MIN_AGE_MEMBER:
         return await _disqualify(uid, p, 10)
     try:
-        nin_result = await providers.identity.lookup_nin(nin)
+        nin_result = await providers.identity.lookup_nin(nin, base64.b64encode(selfie).decode())
     except prov_mod.NotConnected as e:
         return _pending(e)
+    except prov_mod.BadPhoto:
+        return await _face_failed(uid, p, "unreadable")
     if not nin_result["valid"]:
         await _receipt(uid, 2, nin_result.get("reference", ""), "nin_invalid", "NIMC could not verify the NIN")
         return await _disqualify(uid, p, 4)
     if nin_result["dob"] != dob:
         await _receipt(uid, 2, nin_result["reference"], "dob_mismatch", "date of birth differs from official records")
         return await _disqualify(uid, p, 3, "identity_mismatch_confirmed")
-    if bot is not None and await denylist.check_member(bot, uid, extra_names=[name, nin_result["full_name"]], nin=nin):
-        return await _disqualify(uid, p, 9, "denylist_block")       # the denylist again, now that the official name and NIN are known
+    try:
+        holder = await providers.bank.resolve(bank_code, account)                 # the NUBAN name enquiry
+    except prov_mod.NotConnected as e:
+        return _pending(e)
+    if not holder["valid"]:
+        return 400, {"error": "We could not find that bank account. Please check the bank and the account number."}
+    if not rules.names_match(nin_result["full_name"], holder["account_name"]):
+        await _receipt(uid, 2, nin_result["reference"], "bank_name_mismatch", "the account name differs from the name on the NIN")
+        return 400, {"error": "The name on the bank account must match the name on your NIN. Please give an account in your own name."}
+    face = nin_result.get("face") or {"match": False, "confidence": None}
+    if not face["match"] or (FACE_MIN_CONFIDENCE and (face["confidence"] or 0) < FACE_MIN_CONFIDENCE):
+        await _receipt(uid, 2, nin_result["reference"], "face_no_match", f"selfie vs NIN photo: confidence {face['confidence']}")
+        return await _face_failed(uid, p, "mismatch")
+    if bot is not None and await denylist.check_member(bot, uid, extra_names=[name, nin_result["full_name"], holder["account_name"]], nin=nin,
+                                                      phone=phone, nuban=account, bank_code=bank_code):
+        return await _disqualify(uid, p, 9, "denylist_block")       # the denylist again, now that every clue is known
     if not vault.available():
         return 503, {"pending": "Secure storage is not set up yet. Please try again later."}
     fp = denylist.nin_key(nin)
@@ -260,11 +308,30 @@ async def api_gate2(user: dict, body: dict) -> tuple[int, dict]:
         await db.log_event(uid, "multiple_accounts_suspected", str(other["telegram_id"]))
         await db.log_event(other["telegram_id"], "multiple_accounts_suspected", str(uid))
     await db.doc_put("ninfp", fp, {"telegram_id": uid})
+    await _receipt(uid, 2, nin_result["reference"], "face_match", f"selfie vs NIN photo: confidence {face['confidence']}")
+    p.update(face_confidence=face["confidence"], face_tries=0)
     p.update(gate=3, name=name, email=email, dob=dob.isoformat(), nin_last4=nin[-4:], nin_vault=vault.seal(nin),
-             official_name=nin_result["full_name"], exec_choice=choice)
+             official_name=nin_result["full_name"], exec_choice=choice, phone_vault=vault.seal(phone), phone_last4=phone[-4:],
+             bank_code=bank_code, bank_vault=vault.seal(account), bank_last4=account[-4:], account_name=holder["account_name"])
     await _receipt(uid, 2, nin_result["reference"], "passed", f"NIN verified; age rule {MIN_AGE_MEMBER}+ applied")
     await _save(uid, p)
     return 200, _view(p)
+
+
+async def api_banks(user: dict) -> tuple[int, dict]:
+    """The list of banks for the Gate 2 form."""
+    if (g := await _guard(user)):
+        return g
+    try:
+        return 200, {"banks": await providers.bank.list_banks()}
+    except prov_mod.NotConnected as e:
+        return _pending(e)
+
+
+async def restart_after_review(uid: int) -> None:
+    """The GMD cleared a blocked person: they start Lead Profiling again from the beginning."""
+    await _save(uid, _fresh())
+    await _send(uid, "You may now continue. Please open the onboarding wizard below and start again.")
 
 
 async def api_gate3(user: dict, body: dict) -> tuple[int, dict]:
@@ -554,16 +621,20 @@ if __name__ == "__main__":
                        "55555555555": ("CARA DIKE", date(1992, 3, 3)), "66666666666": ("DEJI FOLA", date(1993, 4, 4)),
                        "77777777777": ("EMEKA ONU", date(1994, 5, 5)), "88888888888": ("FOLA SAM", date(1995, 6, 6))}
         t.ACCOUNT_DAYS = {7: 100}
-        globals()["providers"] = prov_mod.Providers(t, t, t)
+        t.TEST_ACCOUNTS = {f"01234567{i}{i}": n for i, n in zip(range(1, 9), ["ADA OBI", "CHUKA EZE", "YOUNG GUY", "BOLA ADE", "CARA DIKE", "DEJI FOLA", "EMEKA ONU", "FOLA SAM"])}
+        acct = lambda nin: f"01234567{int(nin[0])}{int(nin[0])}"                  # the account number that belongs to each test NIN
+        globals()["providers"] = prov_mod.Providers(t, t, t, t)
         fb = FakeBot()
         globals()["bot"], globals()["bot_username"] = fb, "rdsbot"
         await executives.register("ED2", 202)
         photo = base64.b64encode(b"x" * 50).decode()
+        async def gate2s(u, body):                      # every Gate 2 call carries a selfie and the consent tick, unless a test says otherwise
+            return await api_gate2(u, dict({"photo": photo, "consent": True}, **body))
 
         async def to_gate3(uid, nin, name, dob, execu="NONE"):
             u = {"id": uid, "username": f"member{uid}x"}
             assert (await api_gate1(u, {"photo": photo}))[1]["gate"] == 2
-            st, v = await api_gate2(u, {"full_name": name, "email": f"m{uid}@x.com", "nin": nin, "dob": dob, "executive": execu}); assert v["gate"] == 3, v
+            st, v = await gate2s(u, {"full_name": name, "email": f"m{uid}@x.com", "nin": nin, "dob": dob, "executive": execu, "phone": "0803123456" + str(uid % 10), "bank_code": "044", "account_number": acct(nin)}); assert v["gate"] == 3, v
             return u
 
         async def invite(u, g_user, g_name, cat="parent"):
@@ -621,12 +692,12 @@ if __name__ == "__main__":
 
         # --- F: wrong date of birth (reason 3, actual-fraud signal), young account (reason 1), bad NIN (reason 4)
         u = {"id": 8, "username": "fx"}; await api_gate1(u, {"photo": photo})
-        await api_gate2(u, {"full_name": "Fola Sam", "email": "f@x.com", "nin": "88888888888", "dob": "1990-01-01", "executive": "NONE"})
+        await gate2s(u, {"full_name": "Fola Sam", "email": "f@x.com", "nin": "88888888888", "dob": "1990-01-01", "executive": "NONE", "phone": "08031234568", "bank_code": "044", "account_number": "0123456788"})
         assert (await api_state(u))[1]["status"] == "disqualified" and any(x[1] == "identity_mismatch_confirmed" for x in db._backend.events)
         u7 = {"id": 7, "username": "young7"}; st, v = await api_gate1(u7, {"photo": photo}); assert v["status"] == "disqualified" and "180 days" in v["reason"]
         u9 = {"id": 9, "username": "bn"}; await api_gate1(u9, {"photo": photo})
-        await api_gate2(u9, {"full_name": "Bad Nin", "email": "b@x.com", "nin": "12340000", "dob": "1990-01-01"})            # 8 digits: refused politely
-        st, v = await api_gate2(u9, {"full_name": "Bad Nin", "email": "b@x.com", "nin": "12345670000", "dob": "1990-01-01"})
+        await gate2s(u9, {"full_name": "Bad Nin", "email": "b@x.com", "nin": "12340000", "dob": "1990-01-01", "phone": "08031234569", "bank_code": "044", "account_number": "0123456799"})            # 8 digits: refused politely
+        st, v = await gate2s(u9, {"full_name": "Bad Nin", "email": "b@x.com", "nin": "12345670000", "dob": "1990-01-01", "phone": "08031234569", "bank_code": "044", "account_number": "0123456799"})
         assert v["status"] == "disqualified" and "NIN Invalid" in v["reason"]
 
         # --- G: the repeat notices at 15 and 30 minutes stop once the member opens the wizard
@@ -637,5 +708,40 @@ if __name__ == "__main__":
         await api_state(u9)                                                                                                    # opened: nothing more for 9
         n9 = len([1 for c, _ in fb.sent if c == 9])
         await tick(fb, _now() + timedelta(minutes=45)); assert len([1 for c, _ in fb.sent if c == 9]) == n9
+        # --- H: the denylist's two-clue rule at Gate 2, and the rule that the bank account is in the member's own name
+        rec, _ = denylist.parse_form({"first_name": "Gina", "surname": "Hart", "phone": "08031234500"})
+        await db.doc_put("deny2", "x1", dict(rec, active=True, created_at="2026-01-01T00:00:00+00:00", created_by=99))
+        t.TEST_NINS.update({"99999999991": ("GINA HART", date(1990, 1, 1)), "99999999992": ("GINA HART", date(1990, 1, 1)), "99999999993": ("GINA HART", date(1990, 1, 1))})
+        t.TEST_ACCOUNTS.update({"0123456790": "GINA HART", "0123456791": "SOMEONE ELSE"})
+        base = {"full_name": "Gina Hart", "email": "g@x.com", "dob": "1990-01-01", "executive": "NONE", "bank_code": "044"}
+        for uid_ in (20, 21, 22):
+            await api_gate1({"id": uid_, "username": f"gina{uid_}x"}, {"photo": photo})
+        st, v = await gate2s({"id": 20, "username": "gina20x"}, dict(base, nin="99999999991", phone="08031234501", account_number="0123456790"))
+        assert st == 200 and v["gate"] == 3, v                                                # only the name matches: one clue never blocks
+        st, v = await gate2s({"id": 21, "username": "gina21x"}, dict(base, nin="99999999992", phone="0803 123 4500", account_number="0123456790"))
+        assert v["status"] == "disqualified" and "Admission" in v["reason"], v                # name + phone on the same profile: blocked
+        st, v = await gate2s({"id": 22, "username": "gina22x"}, dict(base, nin="99999999993", phone="08031234502", account_number="0123456791"))
+        assert st == 400 and "must match" in v["error"], (st, v)                              # someone else's account: asked again, not disqualified
+        blocks = [b for _, b in await db.doc_list("denyblock")]; assert len(blocks) == 1 and sorted(blocks[0]["matched"]) == ["name", "phone"]
+        await restart_after_review(21); assert (await api_state({"id": 21, "username": "gina21x"}))[1]["gate"] == 1                     # a cleared person starts again
+        # --- I: the selfie is compared with the NIN photo (Korapay): consent first, two retakes, then the photo rule disqualifies
+        t.TEST_NINS["99999999994"] = ("HALA IBE", date(1990, 1, 1)); t.TEST_ACCOUNTS["0123456794"] = "HALA IBE"
+        hb = dict(base, full_name="Hala Ibe", nin="99999999994", phone="08031234503", account_number="0123456794")
+        await api_gate1({"id": 30, "username": "hala30x"}, {})
+        u30 = {"id": 30, "username": "hala30x"}
+        st, v = await api_gate2(u30, dict(hb, photo=photo)); assert st == 400 and "tick the box" in v["error"]                      # no consent
+        st, v = await api_gate2(u30, dict(hb, consent=True)); assert st == 400 and "selfie first" in v["error"]                       # no selfie
+        nomatch = base64.b64encode(b"NOMATCH" + b"x" * 50).decode(); noface = base64.b64encode(b"NOFACE" + b"x" * 50).decode()
+        st, v = await gate2s(u30, dict(hb, photo=nomatch)); assert st == 400 and "did not match" in v["error"] and "2 more tries" in v["error"], v
+        st, v = await gate2s(u30, dict(hb, photo=noface)); assert st == 400 and "could not read" in v["error"] and "1 more try" in v["error"], v
+        st, v = await gate2s(u30, dict(hb, photo=nomatch)); assert v["status"] == "disqualified" and "Photo Match" in v["reason"], v    # the third failure
+        assert any(e[0] == 30 and e[1] == "face_mismatch" for e in db._backend.events)
+        await api_gate1({"id": 31, "username": "hala31x"}, {}); u31 = {"id": 31, "username": "hala31x"}
+        for pic in (noface, noface, noface):
+            st, v = await gate2s(u31, dict(hb, photo=pic))
+        assert v["status"] == "disqualified" and "Profile Verification" in v["reason"], v                                         # a face that can never be read
+        await api_gate1({"id": 32, "username": "hala32x"}, {}); u32 = {"id": 32, "username": "hala32x"}
+        st, v = await gate2s(u32, dict(hb, photo=nomatch)); st, v = await gate2s(u32, hb)                                                   # a retake that matches goes through
+        assert st == 200 and v["gate"] == 3, v
         print("profiling self-check passed")
     asyncio.run(demo())

@@ -259,7 +259,7 @@
   /* ---------- start ---------- */
   function boot() {
     api("/api/terms/state").then(function (r) {
-      if (r.status === 401) { return notice("Open this inside Telegram", "Please open the Terms and Conditions from the button in your chat with the Repellano bot.", null); }
+      if (r.status === 401) { return (r.data && r.data.error === "expired") ? notice("Session expired", "For your security this page closes after a while. Please close it and open the Terms and Conditions again from the button in your chat.", null) : notice("Open this inside Telegram", "Please open the Terms and Conditions from the button in your chat with the Repellano bot.", null); }
       var d = r.data || {};
       if (d.gate === "anthem") { return notice("One step first", "Please start with the Anthem in your chat, then come back.", null); }
       if (d.gate === "portal") { return notice("One step first", "Please finish the six sections of the Corporate Portal first.", null); }
