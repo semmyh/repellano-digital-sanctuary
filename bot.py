@@ -27,6 +27,7 @@ import denylist
 import denylist_web
 import overrides
 import executives
+import launch
 import express
 import express_web
 import fraud_job
@@ -103,6 +104,7 @@ USER_SESSIONS: dict[int, dict] = {}
 
 bot = Bot(token=BOT_TOKEN, default=DefaultBotProperties(parse_mode=ParseMode.MARKDOWN_V2))
 dp = Dispatcher()
+dp.update.outer_middleware(launch.LaunchGate())          # until LAUNCH_LIVE=1, only staff and testers get in (private chats only)
 
 _MD2_SPECIAL = re.compile(r"([_*\[\]()~`>#+\-=|{}.!\\])")
 
@@ -396,6 +398,88 @@ async def cmd_express(message: Message) -> None:
     from aiogram.types import InlineKeyboardMarkup, InlineKeyboardButton, WebAppInfo
     await message.answer("Tap the button to open the Express Admission portal.", parse_mode=None,
                          reply_markup=InlineKeyboardMarkup(inline_keyboard=[[InlineKeyboardButton(text="⚡ Open Express Admission", web_app=WebAppInfo(url=url))]]))
+
+
+def _id_arg(message: Message) -> int | None:
+    parts = (message.text or "").split()
+    return int(parts[1]) if len(parts) > 1 and parts[1].isdigit() else None
+
+
+@dp.message(Command("addtester"))
+async def cmd_addtester(message: Message) -> None:
+    """GMD only: /addtester 123456789 lets that Telegram ID use the RDS before launch."""
+    if not overrides.is_gmd(message.from_user.id):
+        return
+    tid = _id_arg(message)
+    if tid is None:
+        await message.answer("Usage: /addtester TELEGRAM_ID", parse_mode=None)
+        return
+    await db.tester_add(tid, message.from_user.id)
+    launch.forget_cache()
+    await message.answer(f"{tid} can now use the RDS before launch.", parse_mode=None)
+
+
+@dp.message(Command("removetester"))
+async def cmd_removetester(message: Message) -> None:
+    if not overrides.is_gmd(message.from_user.id):
+        return
+    tid = _id_arg(message)
+    if tid is None:
+        await message.answer("Usage: /removetester TELEGRAM_ID", parse_mode=None)
+        return
+    await db.tester_remove(tid)
+    launch.forget_cache()
+    await message.answer(f"{tid} is no longer a tester.", parse_mode=None)
+
+
+@dp.message(Command("testers"))
+async def cmd_testers(message: Message) -> None:
+    if not overrides.is_gmd(message.from_user.id):
+        return
+    testers = sorted(await db.tester_ids())
+    state = "OPEN to everyone (LAUNCH_LIVE=1)" if launch.is_live() else "CLOSED: only staff and testers can use the RDS"
+    await message.answer(f"Pre-launch gate: {state}.\nStaff always allowed: {len(launch.staff_ids())}.\nTesters added with /addtester: {len(testers)}"
+                         + ("\n" + ", ".join(str(t) for t in testers) if testers else ""), parse_mode=None)
+
+
+@dp.message(Command("erase"))
+async def cmd_erase(message: Message) -> None:
+    """GMD only, BEFORE launch only: /erase 123456789 removes one test member and everything saved about them."""
+    if not overrides.is_gmd(message.from_user.id):
+        return
+    if launch.is_live():
+        await message.answer("The RDS is live, so member data cannot be erased with this command. Erasure requests after launch follow the legal process.", parse_mode=None)
+        return
+    tid = _id_arg(message)
+    if tid is None:
+        await message.answer("Usage: /erase TELEGRAM_ID", parse_mode=None)
+        return
+    await db.erase_member(tid)
+    USER_SESSIONS.pop(tid, None)
+    await message.answer(f"Everything saved about {tid} has been erased. Executives, denylist profiles, anchors and testers are untouched.", parse_mode=None)
+
+
+@dp.message(Command("wipeall"))
+async def cmd_wipeall(message: Message) -> None:
+    """GMD only, BEFORE launch only: the clean slate. Needs a code sent to the GMD's chat: /wipeall, then /wipeall 123456."""
+    uid = message.from_user.id
+    if not overrides.is_gmd(uid):
+        return
+    if launch.is_live():
+        await message.answer("The RDS is live, so all member data can no longer be wiped.", parse_mode=None)
+        return
+    parts = (message.text or "").split()
+    code = parts[1] if len(parts) > 1 else ""
+    need = await denylist._need_code(uid, "wipe ALL member data", {"code": code}, force=True)
+    if need is not None:
+        status, data = need
+        await message.answer(("I sent you a 6-digit code. This deletes EVERY member and all their data. Settings (executives, denylist profiles, anchors, testers) are kept. "
+                              "To go ahead, send /wipeall followed by the code.") if status == 202 else data.get("error", "That did not work."), parse_mode=None)
+        return
+    await db.wipe_members()
+    USER_SESSIONS.clear()
+    launch.forget_cache()
+    await message.answer("Done. Every member and all member data have been wiped. Settings are kept. The next /start is a brand-new member.", parse_mode=None)
 
 
 @dp.message(Command("setexec"))
@@ -814,6 +898,7 @@ async def main():
         log.critical("STOPPING: %s", e)
         raise SystemExit(1)                              # Render shows the deploy as failed and keeps the previous version running
     log.info("RDS version %s", version.VERSION)
+    log.info("Pre-launch gate: %s", "OPEN (LAUNCH_LIVE=1)" if launch.is_live() else "CLOSED: only staff and testers can use the RDS")
     if not os.getenv("DENYLIST_PEPPER", "").strip():
         log.warning("DENYLIST_PEPPER is not set: saved NIN fingerprints will stop matching if BOT_TOKEN ever changes. Set it once on Render and never change it.")
     profiling.bot = bot

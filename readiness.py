@@ -71,6 +71,12 @@ async def check() -> list[tuple[str, str]]:
     add(OK if overrides.GMD_IDS else BAD, f"GMD_IDS is set ({len(overrides.GMD_IDS)})" if overrides.GMD_IDS else "GMD_IDS is not set: nobody can use the GMD pages and commands")
     import rules_engine
     add(OK if rules_engine.ONBOARDING_RULE_DEFINED else WARN, "Express Admission: the rule for when onboarding is open is defined" if rules_engine.ONBOARDING_RULE_DEFINED else "Express Admission: no rule says when onboarding is open, so it is always open. Tell us the rule and it goes into rules_engine.onboarding_open")
+    import launch
+    if launch.is_live():
+        add(OK, "Pre-launch gate: OPEN to everyone (LAUNCH_LIVE=1)")
+    else:
+        n = len(await db.tester_ids())
+        add(WARN, f"Pre-launch gate: CLOSED. Only staff and {n} tester(s) can use the RDS. At launch, set LAUNCH_LIVE=1 on Render")
     mode = security.csp_mode()
     add(OK if mode == "enforce" else WARN, "Browser security policy is ENFORCED" if mode == "enforce" else "Browser security policy is in report-only mode: open every page in Telegram, check the Render log for 'CSP violation' lines, then set CSP_MODE=enforce")
     seen = security.recent_ips()

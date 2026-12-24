@@ -71,7 +71,9 @@ def phone_key(e164: str) -> str:
 
 
 def bank_key(bank_code: str, account: str) -> str:
-    return _fp("bank", f"{re.sub(r'[^0-9A-Za-z]', '', str(bank_code))}|{re.sub(r'\\D', '', str(account))}")
+    code = re.sub(r"[^0-9A-Za-z]", "", str(bank_code))
+    number = re.sub(r"\D", "", str(account))
+    return _fp("bank", f"{code}|{number}")
 
 
 # ---------------------------------------------------------------------------------------------
@@ -276,9 +278,10 @@ async def _deliver(uid: int, text: str) -> None:
     await bot.send_message(chat_id=uid, text=text, parse_mode=None)
 
 
-async def _need_code(uid: int, action: str, body: dict) -> tuple[int, dict] | None:
-    """None when the GMD has confirmed this action with a valid code; otherwise sends a code (or says what is wrong)."""
-    if not twofa_on():
+async def _need_code(uid: int, action: str, body: dict, force: bool = False) -> tuple[int, dict] | None:
+    """None when the GMD has confirmed this action with a valid code; otherwise sends a code (or says what is wrong).
+    force=True asks for the code even when DENYLIST_2FA=0 (used for destructive commands)."""
+    if not force and not twofa_on():
         return None
     code = str(body.get("code") or "").strip()
     if not code:

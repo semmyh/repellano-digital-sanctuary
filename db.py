@@ -420,6 +420,48 @@ class MemoryBackend:
         import copy
         return [(k, copy.deepcopy(v)) for (kd, k), v in getattr(self, "docs", {}).items() if kd == kind]
 
+    # Clean slate: erase one member, or all members (settings such as executives, denylist profiles, anchors and testers are kept)
+    async def doc_delete(self, kind, key):
+        getattr(self, "docs", {}).pop((kind, str(key)), None)
+
+    async def erase_member(self, tid):
+        tid = int(tid)
+        self.members.pop(tid, None)
+        self.events = [e for e in self.events if e[0] != tid]
+        self.timed = [e for e in getattr(self, "timed", []) if e[0] != tid]
+        for attr in ("checkins", "flow", "runs", "banks", "loans", "flevels", "terms_p", "terms_a"):
+            dct = getattr(self, attr, None)
+            if isinstance(dct, dict):
+                for k in [k for k in dct if k == tid or (isinstance(k, tuple) and k and k[0] == tid)]:
+                    dct.pop(k)
+        for attr in ("ledger", "terms_v"):
+            if isinstance(getattr(self, attr, None), list):
+                setattr(self, attr, [r for r in getattr(self, attr) if not isinstance(r, dict) or r.get("telegram_id") != tid])
+        t = str(tid)
+        for (kind, key), data in list(getattr(self, "docs", {}).items()):
+            if ((kind in ("profile", "owner", "collateral", "msla", "hub", "broker", "otp", "gmdcode") and key == t)
+                    or (kind in ("receipt", "denyblock") and key.startswith(t + ":")) or (kind == "denyclear" and key.endswith(":" + t))
+                    or (kind == "ninfp" and str(data.get("telegram_id")) == t) or (kind == "tguser" and str(data.get("tid")) == t)
+                    or (kind in ("glink", "express") and str(data.get("member_id")) == t)):
+                self.docs.pop((kind, key))
+        self.jobs = {k: v for k, v in getattr(self, "jobs", {}).items()} if isinstance(getattr(self, "jobs", None), dict) else getattr(self, "jobs", None)
+        if isinstance(self.jobs, dict):
+            for k in [k for k in self.jobs if str(k).startswith(f"nic:{tid}:")]:
+                self.jobs.pop(k)
+
+    async def wipe_members(self):
+        self.members, self.events, self.timed = {}, [], []
+        for attr in ("checkins", "flow", "runs", "banks", "loans", "flevels", "terms_p", "terms_a", "counters"):
+            if isinstance(getattr(self, attr, None), dict):
+                setattr(self, attr, {})
+        for attr in ("ledger", "terms_v"):
+            if isinstance(getattr(self, attr, None), list):
+                setattr(self, attr, [])
+        keep = ("exec", "deny2", "anchor", "tester")
+        self.docs = {k: v for k, v in getattr(self, "docs", {}).items() if k[0] in keep}
+        if isinstance(getattr(self, "jobs", None), dict):
+            self.jobs = {k: v for k, v in self.jobs.items() if not str(k).startswith("nic:")}
+
 
 class PgBackend:
     enabled = True
@@ -777,6 +819,37 @@ class PgBackend:
             return [(r["key"], _j.loads(r["data"]) if isinstance(r["data"], str) else r["data"]) for r in rows]
         return await self._run(f)
 
+    async def doc_delete(self, kind, key):
+        async def f(con):
+            await con.execute("DELETE FROM docs WHERE kind = $1 AND key = $2", kind, str(key))
+        await self._run(f)
+
+    async def erase_member(self, tid):
+        tid, t = int(tid), str(int(tid))
+        async def f(con):
+            async with con.transaction():
+                for table in ("members", "events", "checkins", "flow_msgs", "ledger", "anthem_runs", "fraud_levels", "member_banks", "fsso2_loans",
+                              "terms_progress", "terms_views", "terms_acceptance"):
+                    await con.execute(f"DELETE FROM {table} WHERE telegram_id = $1", tid)
+                await con.execute("DELETE FROM docs WHERE kind = ANY($1::text[]) AND key = $2", ["profile", "owner", "collateral", "msla", "hub", "broker", "otp", "gmdcode"], t)
+                await con.execute("DELETE FROM docs WHERE kind = ANY($1::text[]) AND key LIKE $2", ["receipt", "denyblock"], t + ":%")
+                await con.execute("DELETE FROM docs WHERE kind = 'denyclear' AND key LIKE $1", "%:" + t)
+                await con.execute("DELETE FROM docs WHERE kind = 'ninfp' AND data->>'telegram_id' = $1", t)
+                await con.execute("DELETE FROM docs WHERE kind = 'tguser' AND data->>'tid' = $1", t)
+                await con.execute("DELETE FROM docs WHERE kind = ANY($1::text[]) AND data->>'member_id' = $2", ["glink", "express"], t)
+                await con.execute("DELETE FROM jobs WHERE key LIKE $1", f"nic:{t}:%")
+        await self._run(f)
+
+    async def wipe_members(self):
+        async def f(con):
+            async with con.transaction():
+                for table in ("members", "events", "checkins", "flow_msgs", "ledger", "anthem_runs", "fraud_levels", "member_banks", "fsso2_loans",
+                              "terms_progress", "terms_views", "terms_acceptance", "counters"):
+                    await con.execute(f"DELETE FROM {table}")
+                await con.execute("DELETE FROM docs WHERE kind <> ALL($1::text[])", list(("exec", "deny2", "anchor", "tester"))) 
+                await con.execute("DELETE FROM jobs WHERE key LIKE 'nic:%'")
+        await self._run(f)
+
 
 _backend = MemoryBackend()
 
@@ -1059,3 +1132,32 @@ async def doc_put(kind: str, key, data: dict) -> None:
 
 async def doc_list(kind: str) -> list:
     return await _backend.doc_list(kind)
+
+# ---------------------------------------------------------------- the pre-launch gate and the clean slate
+async def doc_delete(kind: str, key) -> None:
+    await _backend.doc_delete(kind, key)
+
+
+async def tester_ids() -> set[int]:
+    """People the GMD has let in before launch (see launch.py)."""
+    return {int(k) for k, _ in await _backend.doc_list("tester")}
+
+
+async def tester_add(tid: int, by: int) -> None:
+    await _backend.doc_put("tester", int(tid), {"by": by, "at": __import__("datetime").datetime.now(__import__("datetime").timezone.utc).isoformat()})
+
+
+async def tester_remove(tid: int) -> None:
+    await _backend.doc_delete("tester", int(tid))
+
+
+async def erase_member(tid: int) -> None:
+    """Removes one member and everything saved about them. Used only before launch, to clean up test accounts."""
+    await _backend.erase_member(tid)
+
+
+async def wipe_members() -> None:
+    """Removes every member and all member data, and keeps the settings: executives, denylist profiles, account-age anchors and testers.
+    Used only before launch."""
+    await _backend.wipe_members()
+

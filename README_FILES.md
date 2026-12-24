@@ -1,4 +1,4 @@
-# Repellano Digital Sanctuary (RDS) - file guide (release 2026-12-19a)
+# Repellano Digital Sanctuary (RDS) - file guide (release 2026-12-23a)
 
 Put every file in ONE folder (next to bot.py), commit and push; Render redeploys by itself. version.py needs no editing: it builds its label from Render's commit id.
 
@@ -9,6 +9,19 @@ Put every file in ONE folder (next to bot.py), commit and push; Render redeploys
 - vault.py          AES-256 vault for NINs and photo tokens (needs VAULT_KEY)
 - otp.py, emailer.py   the email code at T&C signing (switched on by OTP_REQUIRED=1)
 - fraud_job.py, fsso2_service.py, fsso2_bank.py   from the earlier releases
+
+## New in 23a: HOTFIX for the failed deploy (denylist.py only)
+denylist.py had one line (in bank_key) that only runs on Python 3.12. On an older Python the bot stops at start-up, the deploy fails, and the Mini App pages
+show "can't reach this page". The line is rewritten so the code runs on Python 3.10 and newer. Every file was scanned for the same kind of problem: none left.
+If a deploy still fails, copy the lines of the Render log that start with the first "Traceback" or "ERROR" and send them.
+
+## New in 20a: the pre-launch gate and the clean slate (launch.py, test_launch.py, stubs.py + bot.py, db.py, security.py, readiness.py, pages)
+- launch.py (yours, unchanged): until LAUNCH_LIVE=1 is set on Render, only the GMD, ADMIN_IDS, ED_APPROVER_IDS, TESTER_IDS and anyone added with /addtester can use the
+  bot in private chats. Everyone else is told the RDS opens soon. The community group keeps working. The web API is shut to the same people.
+- GMD commands: /addtester ID, /removetester ID, /testers, /erase ID (one test member), /wipeall (every member; needs a code sent to your chat).
+  /erase and /wipeall REFUSE to run once LAUNCH_LIVE=1, so live member data can never be wiped by them. Executives, denylist profiles, anchors and testers are kept.
+- test_launch.py runs as you wrote it (stubs.py stands in for aiogram on a computer that does not have it). /readiness shows whether the gate is open.
+- AT LAUNCH: send /wipeall for a clean slate, then set LAUNCH_LIVE=1.
 
 ## New in 19a: Express Admission (express.py, express_web.py, express.html, plus changes in bot.py, profiling*.py, terms.py, onboarding.html, fraud*.py, denylist.py, security.py, rules_engine.py, readiness.py)
 - An Executive (the GMD 5 slots a year, each ED 3, each CEO 2) opens /express, ticks the vouching ribbon, and submits a person's full name, Telegram username and NIN

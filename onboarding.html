@@ -79,6 +79,7 @@
     var d = r.data || {};
     if (r.status === 401) { return (r.data && r.data.error === "expired") ? notice("Session expired", "For your security this page closes after a while. Please close it and open it again from the button in your chat.") : notice("Open this inside Telegram", "Please open this page from the button in your chat with the Repellano bot."); }
     if (d.gate) { return notice("One step first", d.gate === "terms" ? "Please sign the Terms and Conditions first." : d.gate === "portal" ? "Please finish the Corporate Portal first." : "Please start with the Anthem in your chat."); }
+    if (r.status === 403 && d.error === "closed") { return notice("Opening soon", "The Repellano Digital Sanctuary is not open yet. Please check back soon."); }
     if (d.pending) { return notice("Not available yet", d.pending, "Try again", member); }
     return false;
   }

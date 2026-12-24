@@ -259,6 +259,7 @@
   /* ---------- start ---------- */
   function boot() {
     api("/api/terms/state").then(function (r) {
+      if (r.status === 403 && r.data && r.data.error === "closed") { return notice("Opening soon", "The Repellano Digital Sanctuary is not open yet. Please check back soon.", null); }
       if (r.status === 401) { return (r.data && r.data.error === "expired") ? notice("Session expired", "For your security this page closes after a while. Please close it and open the Terms and Conditions again from the button in your chat.", null) : notice("Open this inside Telegram", "Please open the Terms and Conditions from the button in your chat with the Repellano bot.", null); }
       var d = r.data || {};
       if (d.gate === "anthem") { return notice("One step first", "Please start with the Anthem in your chat, then come back.", null); }

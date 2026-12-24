@@ -215,12 +215,27 @@ def apply_headers(request, resp) -> None:
         log.exception("Could not build the Content-Security-Policy")
 
 
+async def _closed(request):
+    """Before launch the web API is shut to everyone except staff and testers (the pages hold nothing without it)."""
+    if not request.path.startswith("/api/"):
+        return None
+    import launch
+    if launch.is_live():
+        return None
+    uid = _uid(request)
+    if uid is None or await launch.allowed(uid):
+        return None
+    return web.json_response({"error": "closed", "message": launch.CLOSED_ALERT}, status=403, headers={"Cache-Control": "no-store"})
+
+
 @web.middleware
 async def middleware(request, handler):
     ip = client_ip(request)
     if request.path.startswith("/api/"):
         RECENT.append((ip, request.headers.get("X-Forwarded-For", "")[:120]))
     resp = _check_limits(request, ip)
+    if resp is None:
+        resp = await _closed(request)
     if resp is None:
         try:
             resp = await handler(request)
