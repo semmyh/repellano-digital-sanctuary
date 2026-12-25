@@ -19,7 +19,7 @@ log = logging.getLogger("repellano.launch")
 CLOSED_TEXT = ("🏛 <b>Repellano Digital Sanctuary</b>\n\n"
                "We are preparing to open our doors. Please check back soon.")
 CLOSED_ALERT = "The Repellano Digital Sanctuary is not open yet. Please check back soon."
-_cache = {"at": 0.0, "ids": set()}
+_cache = {"at": -1e9, "ids": set()}          # far in the past, so the first check always reads the list (time.monotonic() can be small just after a restart)
 
 
 def is_live() -> bool:
@@ -52,7 +52,7 @@ async def allowed(user_id: int) -> bool:
 
 
 def forget_cache() -> None:
-    _cache["at"] = 0.0
+    _cache["at"] = -1e9
 
 
 class LaunchGate(BaseMiddleware):

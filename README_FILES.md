@@ -13,6 +13,7 @@ Put every file in ONE folder (next to bot.py), commit and push; Render redeploys
 ## New in 23a: HOTFIX for the failed deploy (denylist.py only)
 denylist.py had one line (in bank_key) that only runs on Python 3.12. On an older Python the bot stops at start-up, the deploy fails, and the Mini App pages
 show "can't reach this page". The line is rewritten so the code runs on Python 3.10 and newer. Every file was scanned for the same kind of problem: none left.
+Also fixed in launch.py: the tester list is always re-read after /addtester, even just after a restart (the reset used a clock value that can be small on a freshly started server).
 If a deploy still fails, copy the lines of the Render log that start with the first "Traceback" or "ERROR" and send them.
 
 ## New in 20a: the pre-launch gate and the clean slate (launch.py, test_launch.py, stubs.py + bot.py, db.py, security.py, readiness.py, pages)
