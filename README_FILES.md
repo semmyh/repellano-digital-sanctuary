@@ -1,4 +1,4 @@
-# Repellano Digital Sanctuary (RDS) - file guide (release 2026-12-23a)
+# Repellano Digital Sanctuary (RDS) - file guide (release 2026-12-25a)
 
 Put every file in ONE folder (next to bot.py), commit and push; Render redeploys by itself. version.py needs no editing: it builds its label from Render's commit id.
 
@@ -9,6 +9,10 @@ Put every file in ONE folder (next to bot.py), commit and push; Render redeploys
 - vault.py          AES-256 vault for NINs and photo tokens (needs VAULT_KEY)
 - otp.py, emailer.py   the email code at T&C signing (switched on by OTP_REQUIRED=1)
 - fraud_job.py, fsso2_service.py, fsso2_bank.py   from the earlier releases
+
+## New in 25a: the closed message shows the person's Telegram ID (launch.py)
+Before launch, anyone who is not staff or a tester is told the RDS opens soon, and now also sees their own Telegram ID. A tester passes it to the GMD for
+/addtester. The GMD can also check that their own ID is in GMD_IDS on Render: if it is not, the GMD is turned away too.
 
 ## New in 23a: HOTFIX for the failed deploy (denylist.py only)
 denylist.py had one line (in bank_key) that only runs on Python 3.12. On an older Python the bot stops at start-up, the deploy fails, and the Mini App pages

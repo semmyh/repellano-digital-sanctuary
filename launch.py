@@ -71,7 +71,8 @@ class LaunchGate(BaseMiddleware):
             return await handler(event, data)
         try:
             if message is not None:
-                await message.answer(CLOSED_TEXT, parse_mode="HTML")
+                # their own Telegram ID is shown, so a tester can pass it to the GMD for /addtester (or the GMD can check GMD_IDS on Render)
+                await message.answer(CLOSED_TEXT + f"\n\n<i>Your Telegram ID: <code>{user.id}</code></i>", parse_mode="HTML")
             elif callback is not None:
                 await callback.answer(CLOSED_ALERT, show_alert=True)
         except Exception:
